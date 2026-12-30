@@ -91,9 +91,9 @@ export class GambleModalUI {
       `체력 ${Math.ceil(state.hp)} · 시간 ${formatTime(remainingSec)} · 골드 ${state.gold}G`
     );
 
-    const lucky = state.perks.includes('lucky_gambler');
-    const bloodPct = lucky ? 90 : 70;
-    const timePct = lucky ? 85 : 65;
+    const lucky = state.equippedGear.includes('lucky_coin');
+    const bloodPct = lucky ? 80 : 70;
+    const timePct = lucky ? 75 : 65;
 
     this.affordable = {
       blood: state.hp > 30,

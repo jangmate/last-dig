@@ -121,12 +121,16 @@ export function generateOresAndLoot(world: WorldState, rng: SeededRandom): void 
     }
   }
 
-  // 2. 초반 확정 보상 (게임 시작 직후 희귀도 빛 감지 경험 보장!)
+  // 2. 3막 페이싱 확정 보상 (암울한 초반 → 모험 장비 발견 → 첫 단층 낙하 대비!)
   const guaranteedSpots: { tx: number; depth: number; itemId: ItemId }[] = [
-    { tx: Math.floor(WORLD_WIDTH / 2) + rng.int(-4, -2), depth: 11, itemId: 'old_miner_hat' },
-    { tx: Math.floor(WORLD_WIDTH / 2) + rng.int(2, 5), depth: 16, itemId: 'iron_pickaxe' },
-    { tx: Math.floor(WORLD_WIDTH / 2) + rng.int(-6, 6), depth: 48, itemId: 'old_sneakers' },
+    { tx: Math.floor(WORLD_WIDTH / 2) + rng.int(-4, -2), depth: 12, itemId: 'old_miner_hat' },
+    { tx: Math.floor(WORLD_WIDTH / 2) + rng.int(2, 5), depth: 18, itemId: 'iron_pickaxe' },
+    { tx: Math.floor(WORLD_WIDTH / 2) + rng.int(-5, 5), depth: 34, itemId: 'old_sneakers' },
+    { tx: Math.floor(WORLD_WIDTH / 2) + rng.int(-6, 6), depth: 46, itemId: 'climbing_gloves' },
+    // 첫 거대 단층(62~75m) 직후 생존 보상: 낙하산 & 이단 점프
+    { tx: Math.floor(WORLD_WIDTH / 2) + rng.int(-6, 6), depth: 86, itemId: 'parachute' },
     { tx: rng.int(12, WORLD_WIDTH - 12), depth: 135, itemId: 'pro_miner_hat' },
+    { tx: rng.int(12, WORLD_WIDTH - 12), depth: 145, itemId: 'double_jump_boots' },
     { tx: rng.int(12, WORLD_WIDTH - 12), depth: 155, itemId: 'overheat_core' },
     { tx: rng.int(12, WORLD_WIDTH - 12), depth: 175, itemId: 'steel_pickaxe' },
     { tx: rng.int(12, WORLD_WIDTH - 12), depth: 310, itemId: 'explorer_headlamp' },

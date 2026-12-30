@@ -12,7 +12,6 @@ import {
 import { BALANCE } from '../data/balance';
 import { BLOCK_DEFS } from '../data/blocks';
 import { getLayerByDepth } from '../data/layers';
-import { PERK_DEFS, PERK_MILESTONE_DEPTHS, rollPerkChoices } from '../data/perks';
 import { CORE_RELIC_IDS, RELIC_DEFS } from '../data/relics';
 import { HELMET_ORDER, PICKAXE_ORDER } from '../data/equipment';
 import { ITEM_DEFS } from '../data/items';
@@ -43,7 +42,6 @@ import {
   type EndingId,
   type GambleAltar,
   type ItemId,
-  type PerkId,
   type PlayerState,
   type RelicId,
   type RunStats,
@@ -144,16 +142,14 @@ export class GameScene extends Phaser.Scene {
 
   private paused = false;
   private inventoryOpen = false;
-  private perkModalOpen = false;
   private gambleModalOpen = false;
   private activeAltar: GambleAltar | null = null;
   private nearestAltar: GambleAltar | null = null;
-  private triggeredPerkDepths: Set<number> = new Set();
+  private shownFallTip = false;
   private armedGasPockets: ArmedGasPocket[] = [];
   private armedGasSet: Set<number> = new Set();
   private altarVisuals: AltarVisual[] = [];
   private hitstopTimer = 0;
-  private inChainMine = false;
   private ended = false;
   private dying = false;
   private impacting = false;
@@ -187,16 +183,14 @@ export class GameScene extends Phaser.Scene {
     this.rng = new SeededRandom(seed);
     this.paused = false;
     this.inventoryOpen = false;
-    this.perkModalOpen = false;
     this.gambleModalOpen = false;
     this.activeAltar = null;
     this.nearestAltar = null;
-    this.triggeredPerkDepths.clear();
+    this.shownFallTip = false;
     this.armedGasPockets = [];
     this.armedGasSet.clear();
     this.altarVisuals = [];
     this.hitstopTimer = 0;
-    this.inChainMine = false;
     this.ended = false;
     this.dying = false;
     this.impacting = false;
@@ -229,7 +223,6 @@ export class GameScene extends Phaser.Scene {
         eventBus.emit('settings:changed', undefined);
       },
       onCloseInventory: () => this.toggleInventory(false),
-      onPickPerk: (id) => this.applyPerkSelection(id),
       onGambleBet: (opt) => this.resolveGambleBet(opt),
       onGambleClose: () => {
         this.gambleModalOpen = false;
@@ -462,7 +455,7 @@ export class GameScene extends Phaser.Scene {
       teleportDepth: (d) => this.teleportToDepth(d),
       teleportRuin: () => this.teleportToRuin(),
       teleportAltar: () => this.teleportToAltar(),
-      openPerkModal: () => this.openPerkSelection(Math.max(100, this.playerState.depth)),
+      teleportChasm: () => this.teleportToChasm(),
       giveItem: (id, count) => {
         this.grantItem(id, count);
       },
@@ -521,6 +514,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.player.vx = 0;
     this.player.vy = 0;
+    this.player.fallStartY = this.player.y;
   }
 
   private teleportToRuin(): void {
@@ -532,6 +526,7 @@ export class GameScene extends Phaser.Scene {
     this.player.y = ruin.pedestalTy * TILE_SIZE;
     this.player.vx = 0;
     this.player.vy = 0;
+    this.player.fallStartY = this.player.y;
     eventBus.emit('toast:show', {
       text: `[DEV] ${ruin.name} 이동`,
       subText: '바닥 문양 발판을 밟아 봉인을 해제하세요.',
@@ -548,6 +543,7 @@ export class GameScene extends Phaser.Scene {
     this.player.y = altar.ty * TILE_SIZE + 8;
     this.player.vx = 0;
     this.player.vy = 0;
+    this.player.fallStartY = this.player.y;
     eventBus.emit('toast:show', {
       text: '[DEV] 금지된 거래 제단 이동',
       subText: '[E]를 눌러 도박을 시작하세요.',
@@ -556,46 +552,29 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  private openPerkSelection(depth: number): void {
-    if (this.perkModalOpen || this.gambleModalOpen || this.ended) return;
-    const hasOverheatCore = this.playerState.equippedGear.includes('overheat_core');
-    const choices = rollPerkChoices(this.rng, this.playerState.perks, 3, hasOverheatCore);
-    if (choices.length === 0) return;
-    this.perkModalOpen = true;
-    this.audio.stopAmbience();
-    this.input.keyboard?.resetKeys();
-    this.uiScene.openPerkModal(depth, choices);
-  }
-
-  private applyPerkSelection(id: PerkId): void {
-    this.perkModalOpen = false;
-    if (!this.playerState.perks.includes(id)) {
-      this.playerState.perks.push(id);
-      if (id === 'blood_pact') {
-        this.playerState.maxHp = Math.max(30, this.playerState.maxHp - 25);
-        this.playerState.hp = Math.min(this.playerState.hp, Math.max(15, this.playerState.maxHp));
+  private teleportToChasm(): void {
+    const tx = Math.floor(WORLD_WIDTH / 2);
+    const ty = 12 + 59; // 60~61m 천장 지각 바로 위
+    for (let dy = -1; dy <= 0; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        this.terrain.setTile(tx + dx, ty + dy, BlockId.AIR);
       }
-      recalculatePlayerStats(this.playerState);
-      const def = PERK_DEFS[id];
-      this.audio.playPerkSelect();
-      this.player.triggerCelebrate();
-      this.particles.emitSparkles(
-        this.player.x,
-        this.player.y - 6,
-        Phaser.Display.Color.HexStringToColor(def.color).color,
-        22
-      );
-      eventBus.emit('toast:show', {
-        text: `특전 획득 · ${def.name}`,
-        subText: def.description,
-        color: def.color,
-        duration: 3.4,
-      });
     }
+    this.player.x = tx * TILE_SIZE + 16;
+    this.player.y = ty * TILE_SIZE + 14;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.fallStartY = this.player.y;
+    eventBus.emit('toast:show', {
+      text: '[DEV] 지하 59m 단층 직전 이동',
+      subText: '발밑 2블록을 파면 62~75m 거대 단층으로 추락합니다!',
+      color: '#ff8c32',
+      duration: 2.8,
+    });
   }
 
   private openGambleModal(altar: GambleAltar): void {
-    if (altar.used || this.gambleModalOpen || this.perkModalOpen || this.ended) return;
+    if (altar.used || this.gambleModalOpen || this.ended) return;
     this.activeAltar = altar;
     this.gambleModalOpen = true;
     this.audio.stopAmbience();
@@ -620,7 +599,7 @@ export class GameScene extends Phaser.Scene {
     this.activeAltar = null;
     if (!altar || altar.used) return;
 
-    const lucky = this.playerState.perks.includes('lucky_gambler');
+    const lucky = this.playerState.equippedGear.includes('lucky_coin');
     if (option === 'blood') {
       if (this.playerState.hp <= 30) return;
       this.playerState.hp = Math.max(1, this.playerState.hp - 30);
@@ -814,16 +793,13 @@ export class GameScene extends Phaser.Scene {
   private onBlockBroken(res: MinedTileResult): void {
     const def = BLOCK_DEFS[res.blockId];
     this.runStats.blocksMined += 1;
-    const midas = this.playerState.perks.includes('midas_touch');
-    const goldGain = Math.round(def.goldValue * (midas ? 1.8 : 1.0));
-    this.playerState.gold += goldGain;
+    this.playerState.gold += def.goldValue;
 
     // 연속 굴착 콤보 & 피버 갱신 (과열 코어 획득 후에만 해금 — 초반 암울한 분위기 유지)
     if (this.playerState.equippedGear.includes('overheat_core')) {
       this.playerState.comboCount += 1;
       this.playerState.comboTimer = 2.2;
-      const feverThreshold = this.playerState.perks.includes('combo_frenzy') ? 7 : 10;
-      if (!this.playerState.feverActive && this.playerState.comboCount >= feverThreshold) {
+      if (!this.playerState.feverActive && this.playerState.comboCount >= 10) {
         this.playerState.feverActive = true;
         this.audio.playPerkSelect();
         eventBus.emit('toast:show', {
@@ -839,64 +815,14 @@ export class GameScene extends Phaser.Scene {
       this.playerState.feverActive = false;
     }
 
-    // 폭약 수확자 특전: 18개마다 다이너마이트 +1
-    if (
-      this.playerState.perks.includes('blast_harvester') &&
-      this.runStats.blocksMined % 18 === 0
-    ) {
-      addConsumableToSlots(this.playerState, 'dynamite', 1);
-      eventBus.emit('toast:show', {
-        text: '폭약 수확: 다이너마이트 +1',
-        color: '#f97316',
-        duration: 1.6,
-      });
-    }
-
-    // 미다스의 손 보너스 골드 팝
-    if (midas && this.rng.chance(0.08)) {
-      this.playerState.gold += 15;
-      this.particles.emitSparkles(
-        res.tx * TILE_SIZE + 16,
-        res.ty * TILE_SIZE + 16,
-        0xfacc15,
-        6
-      );
-    }
-
-    // 시간 약탈자 특전
-    if (this.playerState.perks.includes('chrono_siphon')) {
-      if (res.blockId === BlockId.CHEST) {
-        this.timerSys.addTime(5);
-        eventBus.emit('toast:show', { text: '시간 약탈 +5초!', color: '#60a5fa', duration: 1.5 });
-      } else if (res.blockId === BlockId.DIAMOND) {
-        this.timerSys.addTime(2);
-      }
-    }
-
     // 단단한 광석 파괴 시 미세 히트스탑으로 손맛 강화
-    if (def.durability >= 4 && !this.inChainMine) {
+    if (def.durability >= 4) {
       this.hitstopTimer = 0.028;
     }
 
     // 불안정 가스 암석 파괴 시 지연 연쇄 폭발 점화!
     if (res.blockId === BlockId.GAS_POCKET) {
       this.armGasPocket(res.tx, res.ty, 0.85);
-    }
-
-    // 연쇄 균열 특전 (22% 확률로 인접 블록 1개 추가 분쇄)
-    if (!this.inChainMine && this.playerState.perks.includes('chain_miner') && this.rng.chance(0.22)) {
-      this.inChainMine = true;
-      const dirs = [
-        [0, 1],
-        [1, 0],
-        [-1, 0],
-      ];
-      for (const [dx, dy] of dirs) {
-        if (this.miningSys.breakTile(res.tx + dx, res.ty + dy, (r) => this.onBlockBroken(r), this.playerState.comboCount)) {
-          break;
-        }
-      }
-      this.inChainMine = false;
     }
 
     const wx = res.tx * TILE_SIZE + TILE_SIZE / 2;
@@ -1186,8 +1112,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private explodeAt(cx: number, cy: number, radius: number, fromGas = false): void {
-    const demo = this.playerState.perks.includes('demolition_expert');
-    const effRadius = !fromGas && demo ? radius + 1 : radius;
+    const effRadius = radius;
     const safeX = Math.max(1, Math.min(WORLD_WIDTH - 2, cx));
     const safeY = Math.max(1, Math.min(WORLD_HEIGHT - 2, cy));
     this.audio.playExplosion(effRadius >= 2);
@@ -1211,15 +1136,14 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // 가스 폭발 시 플레이어 근접 피해 (폭파 전문가로 60% 경감)
+    // 가스 폭발 시 플레이어 근접 피해
     if (fromGas) {
       const distTiles = Math.hypot(
         this.player.x / TILE_SIZE - (safeX + 0.5),
         this.player.y / TILE_SIZE - (safeY + 0.5)
       );
       if (distTiles <= effRadius + 0.8) {
-        const raw = demo ? 10 : 24;
-        const dmg = this.damageSys.applyDamage(this.playerState, raw, 'trap');
+        const dmg = this.damageSys.applyDamage(this.playerState, 24, 'trap');
         if (dmg.applied > 0) {
           this.playerState.comboCount = 0;
           this.playerState.feverActive = false;
@@ -1423,10 +1347,10 @@ export class GameScene extends Phaser.Scene {
         this.gambleModalOpen = false;
         this.activeAltar = null;
       } else if (this.inventoryOpen) this.toggleInventory(false);
-      else if (!this.perkModalOpen) this.togglePause();
+      else this.togglePause();
     }
     if (consume('inv')) {
-      if (!this.perkModalOpen && !this.gambleModalOpen) this.toggleInventory();
+      if (!this.gambleModalOpen) this.toggleInventory();
     }
 
     this.debugPanel?.update(dt);
@@ -1435,20 +1359,13 @@ export class GameScene extends Phaser.Scene {
     const uiBlocking =
       this.paused ||
       this.inventoryOpen ||
-      this.perkModalOpen ||
       this.gambleModalOpen ||
       this.ended ||
       this.dying ||
       this.impacting;
     this.mobileGamepad?.setGameplayVisible(!uiBlocking);
 
-    // 특전/도박 모달 열림 시 1/2/3 단축키를 모달에 우선 전달
-    if (this.perkModalOpen) {
-      if (consume('slot0')) this.uiScene.selectPerkIndex(0);
-      if (consume('slot1')) this.uiScene.selectPerkIndex(1);
-      if (consume('slot2')) this.uiScene.selectPerkIndex(2);
-      return;
-    }
+    // 도박 모달 열림 시 1/2/3 단축키를 모달에 우선 전달
     if (this.gambleModalOpen) {
       if (consume('slot0')) this.uiScene.selectGambleIndex(0);
       if (consume('slot1')) this.uiScene.selectGambleIndex(1);
@@ -1493,20 +1410,6 @@ export class GameScene extends Phaser.Scene {
         this.playerState.resonanceCooldown = this.playerState.resonanceCooldownMax;
         this.resonance.trigger(this.player.x, this.player.y, this.playerState.resonanceRadius);
         this.player.triggerResonancePose();
-        // 파괴의 공명 특전: 반경 4블록 약한 암석 자동 분쇄
-        if (this.playerState.perks.includes('sonic_shatter')) {
-          const ptx = Math.floor(this.player.x / TILE_SIZE);
-          const pty = Math.floor(this.player.y / TILE_SIZE);
-          for (let dy = -4; dy <= 4; dy++) {
-            for (let dx = -4; dx <= 4; dx++) {
-              if (Math.hypot(dx, dy) > 4) continue;
-              const b = this.world.getTile(ptx + dx, pty + dy);
-              if (b !== BlockId.AIR && BLOCK_DEFS[b].durability <= 3) {
-                this.miningSys.breakTile(ptx + dx, pty + dy, (r) => this.onBlockBroken(r), this.playerState.comboCount);
-              }
-            }
-          }
-        }
         if (!saveSystem.getSettings().reduceShake) {
           this.cameras.main.shake(120, 0.004);
         }
@@ -1606,13 +1509,48 @@ export class GameScene extends Phaser.Scene {
       this.particles.emitDust(this.player.x, this.player.y + 13, 0xb8a898, 4);
     }
 
+    if (moveRes.fallingDanger) {
+      this.particles.emitDust(this.player.x + (Math.random() - 0.5) * 18, this.player.y + 8, 0xcbd5e1, 1);
+    }
+
     this.damageSys.update(dt, this.playerState);
     if (moveRes.landedHard > 0) {
       const dmg = this.damageSys.applyDamage(this.playerState, moveRes.landedHard, 'fall');
       if (dmg.applied > 0) {
         this.audio.playHurt();
-        this.player.hurtTimer = 0.22;
-        if (!saveSystem.getSettings().reduceShake) this.cameras.main.shake(120, 0.006);
+        this.player.hurtTimer = 0.28;
+        this.particles.emitDust(this.player.x, this.player.y + 13, 0xd6d3d1, 12);
+        if (!saveSystem.getSettings().reduceShake) this.cameras.main.shake(180, 0.01);
+
+        // 추락 피해 플로팅 텍스트
+        const pop = this.add
+          .text(this.player.x, this.player.y - 24, `-${dmg.applied} 낙하 충격!`, {
+            fontFamily: PIXEL_FONT,
+            fontSize: '12px',
+            color: '#ff456a',
+            stroke: '#140508',
+            strokeThickness: 3,
+          })
+          .setOrigin(0.5)
+          .setDepth(68);
+        this.tweens.add({
+          targets: pop,
+          y: pop.y - 34,
+          alpha: 0,
+          duration: 1100,
+          onComplete: () => pop.destroy(),
+        });
+
+        // 첫 추락 시 핵심 전략 메시지 안내
+        if (!this.shownFallTip) {
+          this.shownFallTip = true;
+          eventBus.emit('toast:show', {
+            text: `거대 단층 추락! (-${dmg.applied} HP)`,
+            subText: '벽 슬라이드 · 계단 굴착 · 낙하산/이단점프로 낙하 피해를 막으세요!',
+            color: '#ff456a',
+            duration: 4.5,
+          });
+        }
         if (dmg.died) {
           this.triggerDeath();
           return;
@@ -1650,14 +1588,6 @@ export class GameScene extends Phaser.Scene {
     const depth = tileYToDepth(Math.floor(this.player.y / TILE_SIZE));
     this.playerState.depth = depth;
     if (depth > this.playerState.maxDepth) this.playerState.maxDepth = depth;
-    // 지층 돌파 전략 특전 3지선다 (100/300/500/700m)
-    for (const ms of PERK_MILESTONE_DEPTHS) {
-      if (depth >= ms && !this.triggeredPerkDepths.has(ms)) {
-        this.triggeredPerkDepths.add(ms);
-        this.openPerkSelection(ms);
-        break;
-      }
-    }
     const layer = getLayerByDepth(depth);
     if (layer.id !== this.currentLayerId) {
       this.currentLayerId = layer.id;

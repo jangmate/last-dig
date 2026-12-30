@@ -18,6 +18,8 @@ export interface MoveInput {
 
 export interface PhysicsResult {
   landedHard: number; // 낙하 피해량 (0이면 없음)
+  fallBlocks: number; // 착지 시 낙하 거리(블록)
+  fallingDanger: boolean; // 위험 높이 이상 낙하 중 여부
   didJump: boolean;
   didLand: boolean;
   inLava: boolean;
@@ -58,6 +60,7 @@ export class PhysicsSystem {
     let didJump = false;
     let didLand = false;
     let landedHard = 0;
+    let fallBlocks = 0;
 
     const prevOnGround = player.onGround;
     const prevVy = player.vy;
@@ -138,11 +141,21 @@ export class PhysicsSystem {
     }
 
     // 중력 적용 & 낙하 속도 제한
-    let maxFall = hasSlowFall ? cfg.maxFallSpeed * 0.62 : cfg.maxFallSpeed;
-    if (player.onWallDir !== 0 && dir === player.onWallDir && player.vy > 0) {
+    let maxFall = hasSlowFall
+      ? cfg.maxFallSpeed * cfg.gravityFallMult
+      : hasParachute
+        ? cfg.maxFallSpeed * cfg.parachuteFallMult
+        : cfg.maxFallSpeed;
+    const isWallSliding = player.onWallDir !== 0 && dir === player.onWallDir && player.vy > 0;
+    if (isWallSliding) {
       maxFall = hasClimbGloves ? 50 : cfg.wallSlideSpeed;
     }
     player.vy = Math.min(maxFall, player.vy + cfg.gravity * dt);
+
+    // 낙하 시작 높이 추적: 지상/상승/벽 슬라이드 시 낙하 높이 리셋!
+    if (player.onGround || player.vy <= 0 || isWallSliding) {
+      player.fallStartY = player.y;
+    }
 
     // X 이동 & 충돌 해결
     const stepX = player.vx * dt;
@@ -182,13 +195,18 @@ export class PhysicsSystem {
         player.onGround = true;
         if (!prevOnGround && prevVy > 100) {
           didLand = true;
-          if (prevVy > cfg.fallDamageMinSpeed) {
-            let dmg = Math.round((prevVy - cfg.fallDamageMinSpeed) * cfg.fallDamageScale);
+          fallBlocks = Math.max(0, (player.y - player.fallStartY) / TILE_SIZE);
+          if (fallBlocks > cfg.fallSafeBlocks) {
+            let dmg = Math.min(
+              cfg.fallDamageMax,
+              Math.round(cfg.fallDamageBase + (fallBlocks - cfg.fallSafeBlocks) * cfg.fallDamagePerBlock)
+            );
             if (hasParachute) dmg = Math.round(dmg * 0.25);
-            else if (hasSlowFall) dmg = Math.round(dmg * 0.5);
-            landedHard = Math.max(0, dmg);
+            else if (hasSlowFall) dmg = Math.round(dmg * 0.4);
+            landedHard = Math.max(1, dmg);
           }
         }
+        player.fallStartY = player.y;
       }
       player.vy = 0;
     }
@@ -197,11 +215,16 @@ export class PhysicsSystem {
     player.x = Math.max(TILE_SIZE + hw, Math.min((WORLD_WIDTH - 1) * TILE_SIZE - hw, player.x));
     player.y = Math.max(hh + 8, Math.min((WORLD_HEIGHT - 1) * TILE_SIZE - hh, player.y));
 
+    const fallingDanger =
+      !player.onGround &&
+      player.vy > 210 &&
+      (player.y - player.fallStartY) / TILE_SIZE >= 4.5;
+
     // 용암 접촉 체크
     const footTx = Math.floor(player.x / TILE_SIZE);
     const bodyTy = Math.floor((player.y + 4) / TILE_SIZE);
     const inLava = this.world.getTile(footTx, bodyTy) === 15; // BlockId.LAVA
 
-    return { landedHard, didJump, didLand, inLava };
+    return { landedHard, fallBlocks, fallingDanger, didJump, didLand, inLava };
   }
 }

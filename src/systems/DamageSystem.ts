@@ -41,14 +41,6 @@ export class DamageSystem {
       }
     }
 
-    // 단열 장갑 특전: 낙하/용암/함정 피해 40% 감소
-    if (
-      state.perks.includes('thermal_core') &&
-      (source === 'fall' || source === 'lava' || source === 'trap')
-    ) {
-      dmg = Math.round(dmg * 0.6);
-    }
-
     dmg = Math.max(1, dmg);
     state.hp = Math.max(0, state.hp - dmg);
     state.comboCount = 0;

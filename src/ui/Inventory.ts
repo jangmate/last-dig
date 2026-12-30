@@ -1,6 +1,5 @@
 import { GAME_HEIGHT, GAME_WIDTH, PIXEL_FONT, RARITY_COLORS } from '../config';
 import { ITEM_DEFS } from '../data/items';
-import { PERK_DEFS } from '../data/perks';
 import { RELIC_DEFS } from '../data/relics';
 import type { ItemId, PlayerState } from '../types';
 
@@ -132,35 +131,27 @@ export class InventoryUI {
       });
     }
 
-    // 좌측 하단: 획득한 전략 특전
+    // 좌측 하단: 낙하 생존 가이드
     this.content.add(
-      this.scene.add.text(0, 232, '■ 활성 전략 특전', {
+      this.scene.add.text(0, 236, '■ 낙하 생존 전략', {
         fontFamily: PIXEL_FONT,
         fontSize: '12px',
-        color: '#c084fc',
+        color: '#ffd66b',
       })
     );
-    if (state.perks.length === 0) {
-      this.content.add(
-        this.scene.add.text(4, 254, '100m / 300m / 500m / 700m 돌파 시 획득', {
+    this.content.add(
+      this.scene.add.text(
+        4,
+        258,
+        '• 5.5블록 이상 추락 시 높이 비례 낙하 피해!\n• 벽에 붙어 슬라이드하거나 계단식으로 파 내려가세요.\n• 낙하산 · 중력 장화 · 등반 장갑 · 이단 점프 활용.',
+        {
           fontFamily: PIXEL_FONT,
           fontSize: '10px',
-          color: '#64748b',
-        })
-      );
-    } else {
-      state.perks.forEach((pid, i) => {
-        const pd = PERK_DEFS[pid];
-        this.content.add(
-          this.scene.add.text(4, 254 + i * 20, `◆ [${pd.categoryLabel}] ${pd.name} — ${pd.description}`, {
-            fontFamily: PIXEL_FONT,
-            fontSize: '9px',
-            color: pd.color,
-            wordWrap: { width: 300 },
-          })
-        );
-      });
-    }
+          color: '#cbd5e1',
+          lineSpacing: 5,
+        }
+      )
+    );
 
     // 우측: 광물 & 소비 아이템
     this.content.add(

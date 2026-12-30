@@ -254,8 +254,9 @@ export function generateRuinsAndFacility(world: WorldState, rng: SeededRandom): 
   }
 
   // 5. 금지된 거래(도박) 제단 소형 방 7곳 (어둠 속 보라색 영웅 등급 빛으로 유혹!)
+  // 첫 번째 거대 단층(62~75m) 아래(85m~)부터 배치
   const altarDepthBands: [number, number][] = [
-    [60, 140],
+    [85, 145],
     [160, 250],
     [290, 390],
     [420, 520],

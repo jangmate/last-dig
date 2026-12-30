@@ -162,23 +162,15 @@ export class MiningSystem {
 
     const def = BLOCK_DEFS[blockId];
     const hasOverheatCore = state.equippedGear.includes('overheat_core');
-    const hasComboFrenzy = state.perks.includes('combo_frenzy');
     const comboMult = hasOverheatCore
       ? state.feverActive
-        ? hasComboFrenzy
-          ? 1.55
-          : 1.35
+        ? 1.35
         : 1 + Math.min(0.25, state.comboCount * 0.025)
       : 1.0;
-    const adrenalineMult =
-      state.perks.includes('adrenaline_rush') && state.hp / Math.max(1, state.maxHp) <= 0.4
-        ? 1.9
-        : 1.0;
     const buffMult =
       (state.buffs.some((b) => b.id === 'energy_drink') ? 1.5 : 1.0) *
       (state.buffs.some((b) => b.id === 'golden_mole') ? 3.2 : 1.0) *
-      comboMult *
-      adrenalineMult;
+      comboMult;
     const totalSpeed = state.miningSpeed * buffMult;
     const needed = Math.max(0.04, def.miningTime / totalSpeed);
 

@@ -10,6 +10,7 @@ export class Player {
 
   x: number;
   y: number;
+  fallStartY: number;
   vx = 0;
   vy = 0;
   facing = 1; // 1 = 오른쪽, -1 = 왼쪽
@@ -30,6 +31,7 @@ export class Player {
   constructor(scene: Phaser.Scene, x: number, y: number, pickaxeId: ItemId, helmetId: ItemId) {
     this.x = x;
     this.y = y;
+    this.fallStartY = y;
 
     this.bodySprite = scene.add.sprite(0, 0, 'player_sheet', 0);
     this.helmetSprite = scene.add.image(0, -1, `helmet_${helmetId}`);

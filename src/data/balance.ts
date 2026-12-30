@@ -22,8 +22,13 @@ export const BALANCE = {
     wallJumpX: 225,
     wallJumpY: -395,
     climbSpeed: 140,
-    fallDamageMinSpeed: 465, // 약 7블록 이상 자유낙하 시 피해
-    fallDamageScale: 0.18,
+    // 낙하 높이 기반 확정 낙하 피해 (전략 핵심 요소)
+    fallSafeBlocks: 5.5, // 5.5블록 이하 안전
+    fallDamageBase: 6, // 안전 높이 초과 시 기본 충격
+    fallDamagePerBlock: 3.8, // 12~13블록 추락 시 약 31~35 HP!
+    fallDamageMax: 80,
+    parachuteFallMult: 0.72,
+    gravityFallMult: 0.60,
     invulnDuration: 0.75,
     lavaDamage: 16,
     lavaTickInterval: 0.55,

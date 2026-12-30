@@ -44,7 +44,6 @@ export function createInitialPlayerState(): PlayerState {
     resonanceCooldownMax: Math.max(8, BALANCE.resonance.baseCooldown - perm.resonanceCooldownReduction),
     resonanceCooldown: 0,
     buffs: [],
-    perks: [],
     comboCount: 0,
     comboTimer: 0,
     feverActive: false,
@@ -83,17 +82,6 @@ export function recalculatePlayerStats(state: PlayerState): void {
   if (state.relics.includes('sun_shard')) visionBonus += 2;
   if (state.relics.includes('moon_shard')) resCdMult *= 0.7;
   if (state.relics.includes('star_shard')) miningMult *= 1.25;
-
-  // 전략 특전 효과
-  if (state.perks.includes('thermal_core')) visionBonus += 2;
-  if (state.perks.includes('deep_radar')) {
-    detectBonus += 4;
-    resCdMult *= 0.75;
-  }
-  if (state.perks.includes('blood_pact')) {
-    miningMult *= 1.4;
-    speedBonus += 0.15;
-  }
 
   state.miningPower = pick.miningPower;
   state.miningSpeed = pick.miningSpeed * miningMult;

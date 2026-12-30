@@ -1,6 +1,6 @@
 import { GAME_HEIGHT, GAME_WIDTH, PIXEL_FONT } from '../config';
 import { CORE_RELIC_IDS, RELIC_DEFS } from '../data/relics';
-import type { PerkDef, PerkId, PlayerState } from '../types';
+import type { PlayerState } from '../types';
 import { eventBus } from '../utils/eventBus';
 import { DepthMeter } from '../ui/DepthMeter';
 import { GambleModalUI, type GambleOptionId } from '../ui/GambleModal';
@@ -9,7 +9,6 @@ import { InventoryUI } from '../ui/Inventory';
 import { MissileHUD } from '../ui/MissileHUD';
 import { NotificationUI } from '../ui/Notification';
 import { PauseMenuUI } from '../ui/PauseMenu';
-import { PerkModalUI } from '../ui/PerkModal';
 import { QuickSlotHUD } from '../ui/QuickSlot';
 
 // 조명/카메라 흔들림에 영향받지 않는 독립 UI 오버레이 씬
@@ -32,7 +31,6 @@ export class UIScene extends Phaser.Scene {
   private notifications!: NotificationUI;
   private inventoryUI!: InventoryUI;
   private pauseMenu!: PauseMenuUI;
-  private perkModal!: PerkModalUI;
   private gambleModal!: GambleModalUI;
 
   private layerText!: Phaser.GameObjects.Text;
@@ -53,7 +51,6 @@ export class UIScene extends Phaser.Scene {
     onTitle?: () => void;
     onSettingsChanged?: () => void;
     onCloseInventory?: () => void;
-    onPickPerk?: (id: PerkId) => void;
     onGambleBet?: (option: GambleOptionId) => void;
     onGambleClose?: () => void;
   } = {};
@@ -156,7 +153,6 @@ export class UIScene extends Phaser.Scene {
       onTitle: () => this.callbacks.onTitle?.(),
       onSettingsChanged: () => this.callbacks.onSettingsChanged?.(),
     });
-    this.perkModal = new PerkModalUI(this, (id) => this.callbacks.onPickPerk?.(id));
     this.gambleModal = new GambleModalUI(
       this,
       (option) => this.callbacks.onGambleBet?.(option),
@@ -251,14 +247,6 @@ export class UIScene extends Phaser.Scene {
 
   setPauseOpen(open: boolean): void {
     this.pauseMenu.setOpen(open);
-  }
-
-  openPerkModal(depth: number, choices: PerkDef[]): void {
-    this.perkModal.open(depth, choices);
-  }
-
-  selectPerkIndex(idx: number): boolean {
-    return this.perkModal.selectIndex(idx);
   }
 
   openGambleModal(state: PlayerState, remainingSec: number): void {
