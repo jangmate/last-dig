@@ -1,13 +1,15 @@
 import { GAME_HEIGHT, GAME_WIDTH, PIXEL_FONT } from '../config';
 import { CORE_RELIC_IDS, RELIC_DEFS } from '../data/relics';
-import type { PlayerState } from '../types';
+import type { PerkDef, PerkId, PlayerState } from '../types';
 import { eventBus } from '../utils/eventBus';
 import { DepthMeter } from '../ui/DepthMeter';
+import { GambleModalUI, type GambleOptionId } from '../ui/GambleModal';
 import { HealthBar } from '../ui/HealthBar';
 import { InventoryUI } from '../ui/Inventory';
 import { MissileHUD } from '../ui/MissileHUD';
 import { NotificationUI } from '../ui/Notification';
 import { PauseMenuUI } from '../ui/PauseMenu';
+import { PerkModalUI } from '../ui/PerkModal';
 import { QuickSlotHUD } from '../ui/QuickSlot';
 
 // 조명/카메라 흔들림에 영향받지 않는 독립 UI 오버레이 씬
@@ -30,12 +32,16 @@ export class UIScene extends Phaser.Scene {
   private notifications!: NotificationUI;
   private inventoryUI!: InventoryUI;
   private pauseMenu!: PauseMenuUI;
+  private perkModal!: PerkModalUI;
+  private gambleModal!: GambleModalUI;
 
   private layerText!: Phaser.GameObjects.Text;
   private relicIcons: Map<string, Phaser.GameObjects.Image> = new Map();
   private resonanceBox!: Phaser.GameObjects.Graphics;
   private resonanceCdText!: Phaser.GameObjects.Text;
   private buffText!: Phaser.GameObjects.Text;
+  private comboGfx!: Phaser.GameObjects.Graphics;
+  private comboText!: Phaser.GameObjects.Text;
   private vignetteGfx!: Phaser.GameObjects.Graphics;
   private memoryContainer: Phaser.GameObjects.Container | null = null;
   private unsubs: (() => void)[] = [];
@@ -47,6 +53,9 @@ export class UIScene extends Phaser.Scene {
     onTitle?: () => void;
     onSettingsChanged?: () => void;
     onCloseInventory?: () => void;
+    onPickPerk?: (id: PerkId) => void;
+    onGambleBet?: (option: GambleOptionId) => void;
+    onGambleClose?: () => void;
   } = {};
 
   constructor() {
@@ -120,6 +129,16 @@ export class UIScene extends Phaser.Scene {
       color: '#cbd5e1',
     });
 
+    // 좌측 상단 아래: 연속 굴착 COMBO / DIG FEVER 배지
+    this.comboGfx = this.add.graphics();
+    this.comboText = this.add
+      .text(18, 97, '', {
+        fontFamily: PIXEL_FONT,
+        fontSize: '12px',
+        color: '#ffd66b',
+      })
+      .setVisible(false);
+
     // 하단 우측: 활성 버프
     this.buffText = this.add
       .text(GAME_WIDTH - 24, GAME_HEIGHT - 24, '', {
@@ -137,6 +156,12 @@ export class UIScene extends Phaser.Scene {
       onTitle: () => this.callbacks.onTitle?.(),
       onSettingsChanged: () => this.callbacks.onSettingsChanged?.(),
     });
+    this.perkModal = new PerkModalUI(this, (id) => this.callbacks.onPickPerk?.(id));
+    this.gambleModal = new GambleModalUI(
+      this,
+      (option) => this.callbacks.onGambleBet?.(option),
+      () => this.callbacks.onGambleClose?.()
+    );
 
     // 이벤트 구독
     this.unsubs.push(
@@ -228,6 +253,26 @@ export class UIScene extends Phaser.Scene {
     this.pauseMenu.setOpen(open);
   }
 
+  openPerkModal(depth: number, choices: PerkDef[]): void {
+    this.perkModal.open(depth, choices);
+  }
+
+  selectPerkIndex(idx: number): boolean {
+    return this.perkModal.selectIndex(idx);
+  }
+
+  openGambleModal(state: PlayerState, remainingSec: number): void {
+    this.gambleModal.open(state, remainingSec);
+  }
+
+  closeGambleModal(): void {
+    this.gambleModal.close();
+  }
+
+  selectGambleIndex(idx: number): boolean {
+    return this.gambleModal.selectIndex(idx);
+  }
+
   sync(dt: number, snap: UISnapshot): void {
     const { player, remaining, progress, frozen, layerName, nowSec } = snap;
     this.healthBar.update(player);
@@ -276,8 +321,37 @@ export class UIScene extends Phaser.Scene {
       this.buffText.setText('');
     }
 
+    // 연속 굴착 COMBO / DIG FEVER 배지
+    this.comboGfx.clear();
+    if (player.comboCount >= 2 && player.comboTimer > 0) {
+      const fever = player.feverActive;
+      const ratio = Math.max(0, Math.min(1, player.comboTimer / 2.2));
+      const pulse = 0.75 + 0.25 * Math.sin(nowSec * 12);
+      const bx = 10;
+      const by = 92;
+      const bw = 178;
+      this.comboGfx.fillStyle(fever ? 0x3b1f09 : 0x0c111a, 0.9);
+      this.comboGfx.fillRect(bx, by, bw, 28);
+      this.comboGfx.lineStyle(2, fever ? 0xffd66b : 0xff8c32, fever ? pulse : 0.85);
+      this.comboGfx.strokeRect(bx, by, bw, 28);
+      this.comboGfx.fillStyle(fever ? 0xffd66b : 0xff8c32);
+      this.comboGfx.fillRect(bx + 2, by + 23, Math.round((bw - 4) * ratio), 3);
+
+      this.comboText
+        .setText(fever ? `★ DIG FEVER! x${player.comboCount}` : `COMBO x${player.comboCount}`)
+        .setColor(fever ? '#ffd66b' : '#ff8c32')
+        .setVisible(true);
+    } else {
+      this.comboText.setVisible(false);
+    }
+
     // 마지막 60초 / 10초 붉은 비네팅
     this.vignetteGfx.clear();
+    if (player.feverActive && remaining > 60) {
+      const fp = 0.14 + 0.08 * Math.sin(nowSec * 10);
+      this.vignetteGfx.lineStyle(12, 0xffd66b, fp);
+      this.vignetteGfx.strokeRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+    }
     if (remaining <= 60) {
       const urgent = remaining <= 10 ? 0.35 : 0.14;
       const pulse = 0.65 + 0.35 * Math.sin(nowSec * (remaining <= 10 ? 10 : 4));

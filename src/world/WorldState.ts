@@ -1,6 +1,6 @@
 import { SURFACE_Y, WORLD_HEIGHT, WORLD_WIDTH } from '../config';
 import { isBlockOpaque, isBlockSolid } from '../data/blocks';
-import { BlockId, type HiddenItemSpot, type RuinInstance } from '../types';
+import { BlockId, type GambleAltar, type HiddenItemSpot, type RuinInstance } from '../types';
 
 // 월드 데이터 상태 컨테이너 (렌더링과 분리된 순수 데이터)
 
@@ -25,6 +25,7 @@ export class WorldState {
   readonly placedTorches: Set<number> = new Set();
   readonly activeFlares: FlareInstance[] = [];
   readonly ruins: RuinInstance[] = [];
+  readonly gambleAltars: GambleAltar[] = [];
   facilityRuin: RuinInstance | null = null;
   coreVaultRuin: RuinInstance | null = null;
   /** 장식용 기둥/레일/석상 좌표 (시각 전용) */

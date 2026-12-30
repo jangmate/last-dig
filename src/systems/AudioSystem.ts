@@ -141,9 +141,11 @@ export class AudioSystem {
     }
   }
 
-  playBreak(category: BlockSoundCategory): void {
-    this.noise(0.11, 0.13, category === 'dirt' ? 350 : 950);
-    this.tone(category === 'crystal' ? 920 : 210, 70, 0.11, 'triangle', 0.11);
+  playBreak(category: BlockSoundCategory, comboCount = 0): void {
+    const pitch = Math.min(1.85, 1 + Math.max(0, comboCount) * 0.045);
+    this.noise(0.11, 0.13, (category === 'dirt' ? 350 : 950) * Math.min(1.4, pitch));
+    const base = category === 'crystal' ? 860 : 210;
+    this.tone(base * pitch, 70 * pitch, 0.11, 'triangle', 0.11);
   }
 
   playJump(): void {
@@ -260,6 +262,28 @@ export class AudioSystem {
   playTrapSnap(): void {
     this.tone(280, 75, 0.12, 'sawtooth', 0.16);
     this.noise(0.08, 0.15, 1800);
+  }
+
+  playFuseTick(): void {
+    this.tone(980, 1280, 0.055, 'square', 0.11);
+  }
+
+  playGambleWin(): void {
+    const notes = [523, 659, 784, 1046, 1318];
+    notes.forEach((n, i) => {
+      this.tone(n, n * 1.02, 0.16, 'triangle', 0.14, i * 0.06);
+    });
+  }
+
+  playGambleFail(): void {
+    this.tone(310, 175, 0.22, 'sawtooth', 0.14, 0);
+    this.tone(220, 95, 0.32, 'sawtooth', 0.14, 0.16);
+  }
+
+  playPerkSelect(): void {
+    this.tone(392, 523, 0.1, 'triangle', 0.13, 0);
+    this.tone(523, 784, 0.16, 'triangle', 0.14, 0.07);
+    this.tone(784, 1046, 0.24, 'sine', 0.12, 0.14);
   }
 
   /** 지층별 은은한 저역 드론 및 주기적 환경음 업데이트 */

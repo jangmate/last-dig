@@ -328,10 +328,28 @@ export const BLOCK_DEFS: Record<BlockId, BlockDef> = {
     dropTable: [{ itemId: 'ruin_fragment', min: 1, max: 1, chance: 0.7 }],
     tileRow: 18,
   },
+  [BlockId.GAS_POCKET]: {
+    id: BlockId.GAS_POCKET,
+    key: 'gas_pocket',
+    name: '불안정 가스 암석',
+    durability: 2,
+    miningTime: 0.22,
+    isBreakable: true,
+    isSolid: true,
+    isHazard: true,
+    lightEmission: 0.48,
+    lightColor: 0xff456a,
+    score: 35,
+    goldValue: 8,
+    sound: 'stone',
+    chipColor: 0xff5a36,
+    dropTable: [],
+    tileRow: 19,
+  },
 };
 
 export const BLOCK_VARIANTS = 4;
-export const BLOCK_COUNT = 19;
+export const BLOCK_COUNT = 20;
 
 /** 블록이 고체(충돌 + 빛 차폐)인지 여부 */
 export function isBlockSolid(id: BlockId): boolean {

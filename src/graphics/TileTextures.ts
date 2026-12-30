@@ -414,6 +414,36 @@ function drawBlockVariant(
       px(ctx, ox, oy, 7, 7, 2, 2, '#fff9d6');
       break;
     }
+
+    case BlockId.GAS_POCKET: {
+      // 어두운 혈암 속에 갇힌 붉은 고압 메탄가스 균열
+      fillNoiseTile(
+        ctx,
+        ox,
+        oy,
+        rng,
+        '#362328',
+        ['#26181c', '#472c33', '#1f1316'],
+        36,
+        'rgba(255,95,70,0.2)',
+        'rgba(10,4,6,0.55)'
+      );
+      // 빛나는 가스 균열선 & 기포
+      px(ctx, ox, oy, 3, 4, 10, 2, '#b91c1c');
+      px(ctx, ox, oy, 4, 6, 2, 6, '#dc2626');
+      px(ctx, ox, oy, 10, 6, 2, 5, '#dc2626');
+      px(ctx, ox, oy, 5, 9, 6, 2, '#f97316');
+      px(ctx, ox, oy, 6, 5, 4, 4, '#ff456a');
+      px(ctx, ox, oy, 7, 6, 2, 2, '#fff3b0');
+      if (variant % 2 === 0) {
+        px(ctx, ox, oy, 2, 11, 2, 2, '#fb923c');
+        px(ctx, ox, oy, 12, 2, 2, 2, '#ff456a');
+      } else {
+        px(ctx, ox, oy, 2, 2, 2, 2, '#ff456a');
+        px(ctx, ox, oy, 12, 11, 2, 2, '#fb923c');
+      }
+      break;
+    }
   }
 }
 
@@ -539,5 +569,30 @@ export function generateTileTextures(scene: Phaser.Scene): void {
     px(fctx, 0, 0, 15, 21, 3, 2, '#ff8c32');
     px(fctx, 0, 0, 19, 21, 3, 2, '#38bdf8');
     scene.textures.addCanvas('console_final', fc);
+  }
+
+  // 6. 금지된 거래(도박) 제단 (altar_gamble / altar_gamble_used)
+  for (const used of [false, true]) {
+    const ac = document.createElement('canvas');
+    ac.width = TILE_SIZE;
+    ac.height = TILE_SIZE;
+    const actx = ac.getContext('2d')!;
+    // 흑요석 받침
+    px(actx, 0, 0, 2, 13, 12, 3, '#1f1629');
+    px(actx, 0, 0, 3, 11, 10, 2, '#38254a');
+    px(actx, 0, 0, 5, 7, 6, 4, '#291b38');
+    px(actx, 0, 0, 3, 6, 10, 2, used ? '#475569' : '#c084fc');
+    // 상단 떠 있는 주사위/눈 룬
+    if (!used) {
+      px(actx, 0, 0, 5, 1, 6, 5, '#4c1d95');
+      px(actx, 0, 0, 6, 2, 4, 3, '#e879f9');
+      px(actx, 0, 0, 6, 2, 1, 1, '#ffffff');
+      px(actx, 0, 0, 9, 4, 1, 1, '#ffd66b');
+      px(actx, 0, 0, 7, 3, 2, 1, '#1e1b4b');
+    } else {
+      px(actx, 0, 0, 6, 3, 4, 3, '#334155');
+      px(actx, 0, 0, 7, 4, 2, 1, '#0f172a');
+    }
+    scene.textures.addCanvas(used ? 'altar_gamble_used' : 'altar_gamble', ac);
   }
 }

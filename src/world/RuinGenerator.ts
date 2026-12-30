@@ -252,4 +252,53 @@ export function generateRuinsAndFacility(world: WorldState, rng: SeededRandom): 
       }
     }
   }
+
+  // 5. 금지된 거래(도박) 제단 소형 방 7곳 (어둠 속 보라색 영웅 등급 빛으로 유혹!)
+  const altarDepthBands: [number, number][] = [
+    [60, 140],
+    [160, 250],
+    [290, 390],
+    [420, 520],
+    [550, 650],
+    [680, 770],
+    [790, 870],
+  ];
+  altarDepthBands.forEach(([minD, maxD], idx) => {
+    const w = 5;
+    const h = 4;
+    const x = rng.int(5, WORLD_WIDTH - w - 5);
+    const y = SURFACE_Y + rng.int(minD, maxD);
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        const tx = x + dx;
+        const ty = y + dy;
+        const isBorder = dx === 0 || dx === w - 1 || dy === 0 || dy === h - 1;
+        if (isBorder) {
+          if (world.getTile(tx, ty) === BlockId.AIR) {
+            world.setTile(tx, ty, BlockId.RUIN_BRICK, rng.int(0, 3));
+          }
+        } else {
+          world.setTile(tx, ty, BlockId.AIR);
+        }
+      }
+    }
+    const atx = x + 2;
+    const aty = y + 2;
+    world.gambleAltars.push({
+      id: `altar_${idx}`,
+      tx: atx,
+      ty: aty,
+      used: false,
+    });
+    // 벽 너머에서도 보라색 빛이 새어 나오도록 hiddenItems에 등록
+    world.hiddenItems.set(world.toIndex(atx, aty), {
+      tx: atx,
+      ty: aty,
+      itemId: 'lucky_coin',
+      rarity: 'epic',
+      amount: 1,
+      revealed: false,
+      sourceBlock: 'relic',
+    });
+  });
 }

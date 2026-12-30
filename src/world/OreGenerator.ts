@@ -199,6 +199,15 @@ export function generateOresAndLoot(world: WorldState, rng: SeededRandom): void 
     }
   }
 
+  // 5. 불안정 가스 암석 클러스터 38개 (건드리면 0.85초 후 5×5 연쇄 폭발!)
+  for (let i = 0; i < 38; i++) {
+    const depth = rng.int(70, 890);
+    const ty = SURFACE_Y + depth;
+    const tx = rng.int(4, WORLD_WIDTH - 5);
+    const size = rng.int(1, 3);
+    paintVein(world, rng, tx, ty, BlockId.GAS_POCKET, size);
+  }
+
   // 디버그/색상 참조 유지용
   void RARITY_HEX;
 }

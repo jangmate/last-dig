@@ -11,10 +11,11 @@ import {
 } from '../config';
 import { BALANCE } from '../data/balance';
 import { BLOCK_DEFS } from '../data/blocks';
+import { getLayerByDepth } from '../data/layers';
+import { PERK_DEFS, PERK_MILESTONE_DEPTHS, rollPerkChoices } from '../data/perks';
+import { CORE_RELIC_IDS, RELIC_DEFS } from '../data/relics';
 import { HELMET_ORDER, PICKAXE_ORDER } from '../data/equipment';
 import { ITEM_DEFS } from '../data/items';
-import { getLayerByDepth } from '../data/layers';
-import { CORE_RELIC_IDS, RELIC_DEFS } from '../data/relics';
 import { DropItemManager } from '../entities/DropItem';
 import { InteractableManager, type InteractableObject } from '../entities/Interactable';
 import { Player } from '../entities/Player';
@@ -37,8 +38,19 @@ import { ResonanceSystem } from '../systems/ResonanceSystem';
 import { RuinPuzzleSystem } from '../systems/RuinPuzzleSystem';
 import { saveSystem } from '../systems/SaveSystem';
 import { TimerSystem } from '../systems/TimerSystem';
-import { BlockId, type EndingId, type ItemId, type PlayerState, type RelicId, type RunStats } from '../types';
+import {
+  BlockId,
+  type EndingId,
+  type GambleAltar,
+  type ItemId,
+  type PerkId,
+  type PlayerState,
+  type RelicId,
+  type RunStats,
+} from '../types';
+import { PIXEL_FONT } from '../config';
 import { DebugPanel } from '../ui/DebugPanel';
+import type { GambleOptionId } from '../ui/GambleModal';
 import { eventBus } from '../utils/eventBus';
 import { SeededRandom, createRandomSeed } from '../utils/prng';
 import { ChunkManager } from '../world/ChunkManager';
@@ -59,6 +71,21 @@ interface FallingRock {
   active: boolean;
   sprite: Phaser.GameObjects.Rectangle;
   warnLine: Phaser.GameObjects.Rectangle;
+}
+
+interface ArmedGasPocket {
+  tx: number;
+  ty: number;
+  timer: number;
+  tickTimer: number;
+  gfx: Phaser.GameObjects.Graphics;
+}
+
+interface AltarVisual {
+  altar: GambleAltar;
+  sprite: Phaser.GameObjects.Image;
+  glow: Phaser.GameObjects.Image;
+  prompt: Phaser.GameObjects.Text;
 }
 
 export class GameScene extends Phaser.Scene {
@@ -115,6 +142,16 @@ export class GameScene extends Phaser.Scene {
 
   private paused = false;
   private inventoryOpen = false;
+  private perkModalOpen = false;
+  private gambleModalOpen = false;
+  private activeAltar: GambleAltar | null = null;
+  private nearestAltar: GambleAltar | null = null;
+  private triggeredPerkDepths: Set<number> = new Set();
+  private armedGasPockets: ArmedGasPocket[] = [];
+  private armedGasSet: Set<number> = new Set();
+  private altarVisuals: AltarVisual[] = [];
+  private hitstopTimer = 0;
+  private inChainMine = false;
   private ended = false;
   private dying = false;
   private impacting = false;
@@ -148,6 +185,16 @@ export class GameScene extends Phaser.Scene {
     this.rng = new SeededRandom(seed);
     this.paused = false;
     this.inventoryOpen = false;
+    this.perkModalOpen = false;
+    this.gambleModalOpen = false;
+    this.activeAltar = null;
+    this.nearestAltar = null;
+    this.triggeredPerkDepths.clear();
+    this.armedGasPockets = [];
+    this.armedGasSet.clear();
+    this.altarVisuals = [];
+    this.hitstopTimer = 0;
+    this.inChainMine = false;
     this.ended = false;
     this.dying = false;
     this.impacting = false;
@@ -178,6 +225,12 @@ export class GameScene extends Phaser.Scene {
         eventBus.emit('settings:changed', undefined);
       },
       onCloseInventory: () => this.toggleInventory(false),
+      onPickPerk: (id) => this.applyPerkSelection(id),
+      onGambleBet: (opt) => this.resolveGambleBet(opt),
+      onGambleClose: () => {
+        this.gambleModalOpen = false;
+        this.activeAltar = null;
+      },
     });
 
     // 시스템 초기화
@@ -197,6 +250,32 @@ export class GameScene extends Phaser.Scene {
     this.ruinPuzzle = new RuinPuzzleSystem(this, this.world.ruins, this.audio, this.particles);
     this.drops = new DropItemManager(this, this.world);
     this.interactables = new InteractableManager(this, this.world.ruins);
+    this.altarVisuals = this.world.gambleAltars.map((altar) => {
+      const x = altar.tx * TILE_SIZE + TILE_SIZE / 2;
+      const y = altar.ty * TILE_SIZE + TILE_SIZE / 2;
+      const sprite = this.add
+        .image(x, y, altar.used ? 'altar_gamble_used' : 'altar_gamble')
+        .setDepth(12);
+      const glow = this.add
+        .image(x, y - 6, 'glow_soft')
+        .setTint(0xc084fc)
+        .setScale(1.3)
+        .setAlpha(altar.used ? 0 : 0.52)
+        .setDepth(11)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      const prompt = this.add
+        .text(x, y - 34, '[E] 금지된 거래 제단', {
+          fontFamily: PIXEL_FONT,
+          fontSize: '10px',
+          color: '#e879f9',
+          backgroundColor: 'rgba(19,11,28,0.9)',
+          padding: { x: 5, y: 2 },
+        })
+        .setOrigin(0.5)
+        .setDepth(62)
+        .setVisible(false);
+      return { altar, sprite, glow, prompt };
+    });
     this.physicsSys = new PhysicsSystem(this.world);
     this.miningSys = new MiningSystem(this, this.world, this.terrain, this.audio, this.particles);
 
@@ -349,6 +428,8 @@ export class GameScene extends Phaser.Scene {
       setTime: (sec) => this.timerSys.setRemaining(sec),
       teleportDepth: (d) => this.teleportToDepth(d),
       teleportRuin: () => this.teleportToRuin(),
+      teleportAltar: () => this.teleportToAltar(),
+      openPerkModal: () => this.openPerkSelection(Math.max(100, this.playerState.depth)),
       giveItem: (id, count) => {
         this.grantItem(id, count);
       },
@@ -426,6 +507,201 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  private teleportToAltar(): void {
+    const altar =
+      this.world.gambleAltars.find((a) => !a.used) ?? this.world.gambleAltars[0];
+    if (!altar) return;
+    this.player.x = (altar.tx - 1) * TILE_SIZE + 16;
+    this.player.y = altar.ty * TILE_SIZE + 8;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    eventBus.emit('toast:show', {
+      text: '[DEV] 금지된 거래 제단 이동',
+      subText: '[E]를 눌러 도박을 시작하세요.',
+      color: '#e879f9',
+      duration: 2.2,
+    });
+  }
+
+  private openPerkSelection(depth: number): void {
+    if (this.perkModalOpen || this.gambleModalOpen || this.ended) return;
+    const choices = rollPerkChoices(this.rng, this.playerState.perks, 3);
+    if (choices.length === 0) return;
+    this.perkModalOpen = true;
+    this.audio.stopAmbience();
+    this.input.keyboard?.resetKeys();
+    this.uiScene.openPerkModal(depth, choices);
+  }
+
+  private applyPerkSelection(id: PerkId): void {
+    this.perkModalOpen = false;
+    if (!this.playerState.perks.includes(id)) {
+      this.playerState.perks.push(id);
+      if (id === 'blood_pact') {
+        this.playerState.maxHp = Math.max(30, this.playerState.maxHp - 25);
+        this.playerState.hp = Math.min(this.playerState.hp, Math.max(15, this.playerState.maxHp));
+      }
+      recalculatePlayerStats(this.playerState);
+      const def = PERK_DEFS[id];
+      this.audio.playPerkSelect();
+      this.player.triggerCelebrate();
+      this.particles.emitSparkles(
+        this.player.x,
+        this.player.y - 6,
+        Phaser.Display.Color.HexStringToColor(def.color).color,
+        22
+      );
+      eventBus.emit('toast:show', {
+        text: `특전 획득 · ${def.name}`,
+        subText: def.description,
+        color: def.color,
+        duration: 3.4,
+      });
+    }
+  }
+
+  private openGambleModal(altar: GambleAltar): void {
+    if (altar.used || this.gambleModalOpen || this.perkModalOpen || this.ended) return;
+    this.activeAltar = altar;
+    this.gambleModalOpen = true;
+    this.audio.stopAmbience();
+    this.input.keyboard?.resetKeys();
+    this.uiScene.openGambleModal(this.playerState, this.timerSys.remaining);
+  }
+
+  private markAltarUsed(altar: GambleAltar): void {
+    altar.used = true;
+    this.world.hiddenItems.delete(this.world.toIndex(altar.tx, altar.ty));
+    const vis = this.altarVisuals.find((v) => v.altar.id === altar.id);
+    if (vis) {
+      vis.sprite.setTexture('altar_gamble_used');
+      vis.glow.setAlpha(0);
+      vis.prompt.setVisible(false);
+    }
+  }
+
+  private resolveGambleBet(option: GambleOptionId): void {
+    this.gambleModalOpen = false;
+    const altar = this.activeAltar;
+    this.activeAltar = null;
+    if (!altar || altar.used) return;
+
+    const lucky = this.playerState.perks.includes('lucky_gambler');
+    if (option === 'blood') {
+      if (this.playerState.hp <= 30) return;
+      this.playerState.hp = Math.max(1, this.playerState.hp - 30);
+      const win = this.rng.chance(lucky ? 0.9 : 0.7);
+      this.markAltarUsed(altar);
+      if (win) {
+        this.audio.playGambleWin();
+        this.player.triggerCelebrate();
+        const pickIdx = PICKAXE_ORDER.indexOf(this.playerState.pickaxeId);
+        const hatIdx = HELMET_ORDER.indexOf(this.playerState.helmetId);
+        if (pickIdx <= hatIdx && pickIdx < PICKAXE_ORDER.length - 1) {
+          this.grantItem(PICKAXE_ORDER[pickIdx + 1], 1);
+        } else if (hatIdx < HELMET_ORDER.length - 1) {
+          this.grantItem(HELMET_ORDER[hatIdx + 1], 1);
+        } else {
+          this.grantItem('ancient_clock', 1);
+        }
+        eventBus.emit('toast:show', {
+          text: '혈액 제물 대성공!',
+          subText: '상위 장비가 제단에서 솟아올랐습니다.',
+          color: '#ffd66b',
+          duration: 3.0,
+        });
+      } else {
+        this.audio.playGambleFail();
+        this.grantItem('medkit', 1);
+        this.playerState.gold += 30;
+        eventBus.emit('toast:show', {
+          text: '거래 실패... 위로금 획득',
+          subText: '구급상자 +1 · 30G 반환',
+          color: '#ff8da3',
+          duration: 2.8,
+        });
+      }
+      return;
+    }
+
+    if (option === 'time') {
+      if (this.timerSys.remaining <= 30) return;
+      this.timerSys.setRemaining(this.timerSys.remaining - 25);
+      const win = this.rng.chance(lucky ? 0.85 : 0.65);
+      this.markAltarUsed(altar);
+      if (win) {
+        this.audio.playGambleWin();
+        this.player.triggerCelebrate();
+        this.grantItem('large_dynamite', 3);
+        this.grantItem(this.rng.chance(0.5) ? 'golden_mole' : 'time_freeze', 1);
+        this.playerState.gold += 150;
+        eventBus.emit('toast:show', {
+          text: '시간 베팅 잭팟!!',
+          subText: '대형 다이너마이트 x3 · 전설/신화 아이템 · +150G',
+          color: '#38bdf8',
+          duration: 3.2,
+        });
+      } else {
+        this.audio.playGambleFail();
+        this.timerSys.addTime(10);
+        eventBus.emit('toast:show', {
+          text: '시간이 모래처럼 흘렀다...',
+          subText: '순손실 -15초',
+          color: '#ff8da3',
+          duration: 2.8,
+        });
+      }
+      return;
+    }
+
+    // 운명의 룰렛 (-50G)
+    if (this.playerState.gold < 50) return;
+    this.playerState.gold -= 50;
+    this.markAltarUsed(altar);
+    const roll = this.rng.next();
+    if (roll < 0.25) {
+      this.audio.playGambleWin();
+      this.player.triggerCelebrate();
+      this.grantItem('ancient_clock', 1);
+      this.grantItem('large_dynamite', 2);
+      eventBus.emit('toast:show', {
+        text: '룰렛 잭팟! 시간의 축복!',
+        subText: '고대의 시계 +1 · 대형 다이너마이트 +2',
+        color: '#ffd66b',
+        duration: 3.0,
+      });
+    } else if (roll < 0.5) {
+      this.audio.playGambleWin();
+      this.player.triggerCelebrate();
+      const hatIdx = HELMET_ORDER.indexOf(this.playerState.helmetId);
+      if (hatIdx < HELMET_ORDER.length - 1) {
+        this.grantItem(HELMET_ORDER[hatIdx + 1], 1);
+      } else {
+        this.grantItem('diamond_gem', 3);
+      }
+    } else if (roll < 0.75) {
+      this.audio.playPickup(true);
+      this.grantItem('energy_drink', 2);
+      this.playerState.gold += 35;
+      eventBus.emit('toast:show', {
+        text: '룰렛 당첨: 각성 세트!',
+        subText: '에너지 드링크 x2 · +35G',
+        color: '#4ade80',
+        duration: 2.6,
+      });
+    } else {
+      this.audio.playGambleFail();
+      this.playerState.hp = Math.max(1, this.playerState.hp - 10);
+      this.player.hurtTimer = 0.25;
+      eventBus.emit('toast:show', {
+        text: '룰렛 꽝! 제단의 저주!',
+        subText: '체력 -10 피해',
+        color: '#ff456a',
+        duration: 2.6,
+      });
+    }
+  }
+
   private togglePause(force?: boolean): void {
     if (this.ended || this.dying || this.impacting) return;
     this.paused = force !== undefined ? force : !this.paused;
@@ -478,6 +754,17 @@ export class GameScene extends Phaser.Scene {
     this.ruinPuzzle?.destroy();
     this.drops?.destroy();
     this.interactables?.destroy();
+    for (const v of this.altarVisuals) {
+      v.sprite.destroy();
+      v.glow.destroy();
+      v.prompt.destroy();
+    }
+    this.altarVisuals = [];
+    for (const gp of this.armedGasPockets) {
+      gp.gfx.destroy();
+    }
+    this.armedGasPockets = [];
+    this.armedGasSet.clear();
     this.miningSys?.destroy();
     this.player?.destroy();
     for (const r of this.fallingRocks) {
@@ -487,11 +774,88 @@ export class GameScene extends Phaser.Scene {
     this.fallingRocks = [];
   }
 
-  /** 블록 파괴 콜백: 드롭, 매장 아이템, 보물상자, 점수 처리 */
+  /** 블록 파괴 콜백: 드롭, 매장 아이템, 보물상자, 콤보/피버, 특전, 가스 주머니 연쇄 처리 */
   private onBlockBroken(res: MinedTileResult): void {
     const def = BLOCK_DEFS[res.blockId];
     this.runStats.blocksMined += 1;
-    this.playerState.gold += def.goldValue;
+    const midas = this.playerState.perks.includes('midas_touch');
+    const goldGain = Math.round(def.goldValue * (midas ? 1.8 : 1.0));
+    this.playerState.gold += goldGain;
+
+    // 연속 굴착 콤보 & 피버 갱신
+    this.playerState.comboCount += 1;
+    this.playerState.comboTimer = 2.2;
+    const feverThreshold = this.playerState.perks.includes('combo_frenzy') ? 7 : 10;
+    if (!this.playerState.feverActive && this.playerState.comboCount >= feverThreshold) {
+      this.playerState.feverActive = true;
+      this.audio.playPerkSelect();
+      eventBus.emit('toast:show', {
+        text: '★ DIG FEVER 발동! ★',
+        subText: '채굴 속도 대폭 상승! 멈추지 말고 파 내려가라!',
+        color: '#ffd66b',
+        duration: 2.2,
+      });
+    }
+
+    // 폭약 수확자 특전: 18개마다 다이너마이트 +1
+    if (
+      this.playerState.perks.includes('blast_harvester') &&
+      this.runStats.blocksMined % 18 === 0
+    ) {
+      addConsumableToSlots(this.playerState, 'dynamite', 1);
+      eventBus.emit('toast:show', {
+        text: '폭약 수확: 다이너마이트 +1',
+        color: '#f97316',
+        duration: 1.6,
+      });
+    }
+
+    // 미다스의 손 보너스 골드 팝
+    if (midas && this.rng.chance(0.08)) {
+      this.playerState.gold += 15;
+      this.particles.emitSparkles(
+        res.tx * TILE_SIZE + 16,
+        res.ty * TILE_SIZE + 16,
+        0xfacc15,
+        6
+      );
+    }
+
+    // 시간 약탈자 특전
+    if (this.playerState.perks.includes('chrono_siphon')) {
+      if (res.blockId === BlockId.CHEST) {
+        this.timerSys.addTime(5);
+        eventBus.emit('toast:show', { text: '시간 약탈 +5초!', color: '#60a5fa', duration: 1.5 });
+      } else if (res.blockId === BlockId.DIAMOND) {
+        this.timerSys.addTime(2);
+      }
+    }
+
+    // 단단한 광석 파괴 시 미세 히트스탑으로 손맛 강화
+    if (def.durability >= 4 && !this.inChainMine) {
+      this.hitstopTimer = 0.028;
+    }
+
+    // 불안정 가스 암석 파괴 시 지연 연쇄 폭발 점화!
+    if (res.blockId === BlockId.GAS_POCKET) {
+      this.armGasPocket(res.tx, res.ty, 0.85);
+    }
+
+    // 연쇄 균열 특전 (22% 확률로 인접 블록 1개 추가 분쇄)
+    if (!this.inChainMine && this.playerState.perks.includes('chain_miner') && this.rng.chance(0.22)) {
+      this.inChainMine = true;
+      const dirs = [
+        [0, 1],
+        [1, 0],
+        [-1, 0],
+      ];
+      for (const [dx, dy] of dirs) {
+        if (this.miningSys.breakTile(res.tx + dx, res.ty + dy, (r) => this.onBlockBroken(r), this.playerState.comboCount)) {
+          break;
+        }
+      }
+      this.inChainMine = false;
+    }
 
     const wx = res.tx * TILE_SIZE + TILE_SIZE / 2;
     const wy = res.ty * TILE_SIZE + TILE_SIZE / 2;
@@ -770,24 +1134,69 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private explodeAt(cx: number, cy: number, radius: number): void {
+  private armGasPocket(tx: number, ty: number, delay: number): void {
+    const idx = this.world.toIndex(tx, ty);
+    if (this.armedGasSet.has(idx)) return;
+    this.armedGasSet.add(idx);
+    const gfx = this.add.graphics().setDepth(57).setBlendMode(Phaser.BlendModes.ADD);
+    this.audio.playFuseTick();
+    this.armedGasPockets.push({ tx, ty, timer: delay, tickTimer: 0.16, gfx });
+  }
+
+  private explodeAt(cx: number, cy: number, radius: number, fromGas = false): void {
+    const demo = this.playerState.perks.includes('demolition_expert');
+    const effRadius = !fromGas && demo ? radius + 1 : radius;
     const safeX = Math.max(1, Math.min(WORLD_WIDTH - 2, cx));
     const safeY = Math.max(1, Math.min(WORLD_HEIGHT - 2, cy));
-    this.audio.playExplosion(radius >= 2);
-    this.particles.emitExplosion(safeX * TILE_SIZE + 16, safeY * TILE_SIZE + 16, radius);
+    this.audio.playExplosion(effRadius >= 2);
+    this.particles.emitExplosion(safeX * TILE_SIZE + 16, safeY * TILE_SIZE + 16, effRadius);
     if (!saveSystem.getSettings().reduceShake) {
-      this.cameras.main.shake(radius >= 2 ? 260 : 150, radius >= 2 ? 0.01 : 0.006);
+      this.cameras.main.shake(effRadius >= 2 ? 280 : 150, effRadius >= 2 ? 0.011 : 0.006);
     }
 
-    for (let dy = -radius; dy <= radius; dy++) {
-      for (let dx = -radius; dx <= radius; dx++) {
-        this.miningSys.breakTile(safeX + dx, safeY + dy, (r) => this.onBlockBroken(r));
+    for (let dy = -effRadius; dy <= effRadius; dy++) {
+      for (let dx = -effRadius; dx <= effRadius; dx++) {
+        const tx = safeX + dx;
+        const ty = safeY + dy;
+        if (!this.world.inBounds(tx, ty)) continue;
+        if (this.world.getTile(tx, ty) === BlockId.GAS_POCKET) {
+          // 연쇄 폭발 점화!
+          this.terrain.setTile(tx, ty, BlockId.AIR);
+          this.armGasPocket(tx, ty, 0.22);
+          continue;
+        }
+        this.miningSys.breakTile(tx, ty, (r) => this.onBlockBroken(r), this.playerState.comboCount);
+      }
+    }
+
+    // 가스 폭발 시 플레이어 근접 피해 (폭파 전문가로 60% 경감)
+    if (fromGas) {
+      const distTiles = Math.hypot(
+        this.player.x / TILE_SIZE - (safeX + 0.5),
+        this.player.y / TILE_SIZE - (safeY + 0.5)
+      );
+      if (distTiles <= effRadius + 0.8) {
+        const raw = demo ? 10 : 24;
+        const dmg = this.damageSys.applyDamage(this.playerState, raw, 'trap');
+        if (dmg.applied > 0) {
+          this.playerState.comboCount = 0;
+          this.playerState.feverActive = false;
+          this.audio.playHurt();
+          this.player.hurtTimer = 0.28;
+          if (dmg.died) this.triggerDeath();
+        }
       }
     }
   }
 
   private handleInteract(): void {
-    // 근처 미활성 유적 스위치 우선 체크
+    // 금지된 거래 제단 우선 체크
+    if (this.nearestAltar && !this.nearestAltar.used) {
+      this.openGambleModal(this.nearestAltar);
+      return;
+    }
+
+    // 근처 미활성 유적 스위치 체크
     if (this.ruinPuzzle.tryActivateNearbySwitch(this.player.x, this.player.y)) {
       return;
     }
@@ -933,15 +1342,40 @@ export class GameScene extends Phaser.Scene {
       eventBus.emit('cutscene:skip', undefined);
     }
     if (consume('esc')) {
-      if (this.inventoryOpen) this.toggleInventory(false);
-      else this.togglePause();
+      if (this.gambleModalOpen) {
+        this.uiScene.closeGambleModal();
+        this.gambleModalOpen = false;
+        this.activeAltar = null;
+      } else if (this.inventoryOpen) this.toggleInventory(false);
+      else if (!this.perkModalOpen) this.togglePause();
     }
     if (consume('inv')) {
-      this.toggleInventory();
+      if (!this.perkModalOpen && !this.gambleModalOpen) this.toggleInventory();
     }
 
     this.debugPanel?.update(dt);
+
+    // 특전/도박 모달 열림 시 1/2/3 단축키를 모달에 우선 전달
+    if (this.perkModalOpen) {
+      if (consume('slot0')) this.uiScene.selectPerkIndex(0);
+      if (consume('slot1')) this.uiScene.selectPerkIndex(1);
+      if (consume('slot2')) this.uiScene.selectPerkIndex(2);
+      return;
+    }
+    if (this.gambleModalOpen) {
+      if (consume('slot0')) this.uiScene.selectGambleIndex(0);
+      if (consume('slot1')) this.uiScene.selectGambleIndex(1);
+      if (consume('slot2')) this.uiScene.selectGambleIndex(2);
+      return;
+    }
+
     if (this.paused || this.inventoryOpen || this.ended) return;
+
+    // 짧은 히트스탑(묵직한 타격감)
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+      return;
+    }
 
     // 사망 연출 / 00:00 충돌 컷신 진행 중에는 대기
     if (this.dying || this.impacting) {
@@ -969,9 +1403,58 @@ export class GameScene extends Phaser.Scene {
         this.playerState.resonanceCooldown = this.playerState.resonanceCooldownMax;
         this.resonance.trigger(this.player.x, this.player.y, this.playerState.resonanceRadius);
         this.player.triggerResonancePose();
+        // 파괴의 공명 특전: 반경 4블록 약한 암석 자동 분쇄
+        if (this.playerState.perks.includes('sonic_shatter')) {
+          const ptx = Math.floor(this.player.x / TILE_SIZE);
+          const pty = Math.floor(this.player.y / TILE_SIZE);
+          for (let dy = -4; dy <= 4; dy++) {
+            for (let dx = -4; dx <= 4; dx++) {
+              if (Math.hypot(dx, dy) > 4) continue;
+              const b = this.world.getTile(ptx + dx, pty + dy);
+              if (b !== BlockId.AIR && BLOCK_DEFS[b].durability <= 3) {
+                this.miningSys.breakTile(ptx + dx, pty + dy, (r) => this.onBlockBroken(r), this.playerState.comboCount);
+              }
+            }
+          }
+        }
         if (!saveSystem.getSettings().reduceShake) {
           this.cameras.main.shake(120, 0.004);
         }
+      }
+    }
+
+    // 콤보 타이머 감쇠
+    if (this.playerState.comboTimer > 0) {
+      this.playerState.comboTimer -= dt;
+      if (this.playerState.comboTimer <= 0) {
+        this.playerState.comboTimer = 0;
+        this.playerState.comboCount = 0;
+        this.playerState.feverActive = false;
+      }
+    }
+
+    // 점화된 불안정 가스 주머니 업데이트
+    for (let i = this.armedGasPockets.length - 1; i >= 0; i--) {
+      const gp = this.armedGasPockets[i];
+      gp.timer -= dt;
+      gp.tickTimer -= dt;
+      if (gp.tickTimer <= 0 && gp.timer > 0) {
+        gp.tickTimer = 0.16;
+        this.audio.playFuseTick();
+      }
+      const wx = gp.tx * TILE_SIZE + TILE_SIZE / 2;
+      const wy = gp.ty * TILE_SIZE + TILE_SIZE / 2;
+      gp.gfx.clear();
+      const flash = Math.floor(this.timerSys.elapsed * 22) % 2 === 0;
+      gp.gfx.fillStyle(flash ? 0xff4526 : 0xfff8c4, 0.5);
+      gp.gfx.fillCircle(wx, wy, 22);
+      gp.gfx.lineStyle(2, 0xffd66b, 0.8);
+      gp.gfx.strokeCircle(wx, wy, 2.5 * TILE_SIZE);
+      if (gp.timer <= 0) {
+        gp.gfx.destroy();
+        this.armedGasPockets.splice(i, 1);
+        this.explodeAt(gp.tx, gp.ty, 2, true);
+        if (this.ended || this.dying) return;
       }
     }
 
@@ -1076,6 +1559,14 @@ export class GameScene extends Phaser.Scene {
     const depth = tileYToDepth(Math.floor(this.player.y / TILE_SIZE));
     this.playerState.depth = depth;
     if (depth > this.playerState.maxDepth) this.playerState.maxDepth = depth;
+    // 지층 돌파 전략 특전 3지선다 (100/300/500/700m)
+    for (const ms of PERK_MILESTONE_DEPTHS) {
+      if (depth >= ms && !this.triggeredPerkDepths.has(ms)) {
+        this.triggeredPerkDepths.add(ms);
+        this.openPerkSelection(ms);
+        break;
+      }
+    }
     const layer = getLayerByDepth(depth);
     if (layer.id !== this.currentLayerId) {
       this.currentLayerId = layer.id;
@@ -1118,6 +1609,28 @@ export class GameScene extends Phaser.Scene {
     this.player.setInvulnFlash(this.playerState.invulnTimer > 0);
     this.drops.update(dt, this.player.x, this.player.y, (id, cnt) => this.grantItem(id, cnt));
     this.nearestInteractable = this.interactables.update(dt, this.player.x, this.player.y);
+
+    // 금지된 거래 제단 비주얼 및 근접 감지
+    this.nearestAltar = null;
+    let bestAltarDist = 66;
+    for (const v of this.altarVisuals) {
+      if (v.altar.used) {
+        v.prompt.setVisible(false);
+        continue;
+      }
+      const ax = v.altar.tx * TILE_SIZE + TILE_SIZE / 2;
+      const ay = v.altar.ty * TILE_SIZE + TILE_SIZE / 2;
+      const d = Math.hypot(this.player.x - ax, this.player.y - ay);
+      if (d < 420) {
+        v.glow.setAlpha(0.45 + 0.25 * Math.sin(this.timerSys.elapsed * 4 + v.altar.tx));
+      }
+      const isNear = d < 66;
+      v.prompt.setVisible(isNear);
+      if (isNear && d < bestAltarDist) {
+        bestAltarDist = d;
+        this.nearestAltar = v.altar;
+      }
+    }
 
     // 7. 던져진 조명탄 업데이트
     for (let i = this.world.activeFlares.length - 1; i >= 0; i--) {

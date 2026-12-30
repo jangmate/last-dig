@@ -161,9 +161,21 @@ export class MiningSystem {
     }
 
     const def = BLOCK_DEFS[blockId];
+    const hasComboFrenzy = state.perks.includes('combo_frenzy');
+    const comboMult = state.feverActive
+      ? hasComboFrenzy
+        ? 1.55
+        : 1.35
+      : 1 + Math.min(0.25, state.comboCount * 0.025);
+    const adrenalineMult =
+      state.perks.includes('adrenaline_rush') && state.hp / Math.max(1, state.maxHp) <= 0.4
+        ? 1.9
+        : 1.0;
     const buffMult =
       (state.buffs.some((b) => b.id === 'energy_drink') ? 1.5 : 1.0) *
-      (state.buffs.some((b) => b.id === 'golden_mole') ? 3.2 : 1.0);
+      (state.buffs.some((b) => b.id === 'golden_mole') ? 3.2 : 1.0) *
+      comboMult *
+      adrenalineMult;
     const totalSpeed = state.miningSpeed * buffMult;
     const needed = Math.max(0.04, def.miningTime / totalSpeed);
 
@@ -189,13 +201,13 @@ export class MiningSystem {
     }
 
     if (this.progress >= needed) {
-      const broken = this.breakTile(this.targetTx, this.targetTy, onBlockBroken);
+      const broken = this.breakTile(this.targetTx, this.targetTy, onBlockBroken, state.comboCount);
       // 고대 드릴(3×3 범위 채굴)
       if (broken && pick.aoeRadius > 0) {
         for (let dy = -pick.aoeRadius; dy <= pick.aoeRadius; dy++) {
           for (let dx = -pick.aoeRadius; dx <= pick.aoeRadius; dx++) {
             if (dx === 0 && dy === 0) continue;
-            this.breakTile(this.targetTx + dx, this.targetTy + dy, onBlockBroken);
+            this.breakTile(this.targetTx + dx, this.targetTy + dy, onBlockBroken, state.comboCount);
           }
         }
       }
@@ -208,8 +220,13 @@ export class MiningSystem {
     return { isMining: true, hitShake };
   }
 
-  /** 즉시 단일 타일 파괴 (다이너마이트, 지각의 심장 공용) */
-  breakTile(tx: number, ty: number, onBlockBroken: (result: MinedTileResult) => void): boolean {
+  /** 즉시 단일 타일 파괴 (다이너마이트, 지각의 심장, 연쇄 균열 공용) */
+  breakTile(
+    tx: number,
+    ty: number,
+    onBlockBroken: (result: MinedTileResult) => void,
+    comboCount = 0
+  ): boolean {
     if (!this.world.inBounds(tx, ty)) return false;
     const blockId = this.world.getTile(tx, ty);
     if (blockId === BlockId.AIR || !isBlockBreakable(blockId)) return false;
@@ -221,7 +238,7 @@ export class MiningSystem {
 
     const cx = tx * TILE_SIZE + TILE_SIZE / 2;
     const cy = ty * TILE_SIZE + TILE_SIZE / 2;
-    this.audio.playBreak(def.sound);
+    this.audio.playBreak(def.sound, comboCount);
     this.particles.emitBlockChips(cx, cy, def.chipColor, 9);
     this.particles.emitDust(cx, cy, def.chipColor, 3);
 

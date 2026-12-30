@@ -1,5 +1,6 @@
 import { GAME_HEIGHT, GAME_WIDTH, PIXEL_FONT, RARITY_COLORS } from '../config';
 import { ITEM_DEFS } from '../data/items';
+import { PERK_DEFS } from '../data/perks';
 import { RELIC_DEFS } from '../data/relics';
 import type { ItemId, PlayerState } from '../types';
 
@@ -119,13 +120,43 @@ export class InventoryUI {
         })
       );
     } else {
-      state.equippedGear.forEach((id, i) => {
+      state.equippedGear.slice(0, 4).forEach((id, i) => {
         const d = ITEM_DEFS[id];
         this.content.add(
-          this.scene.add.text(4, 156 + i * 18, `• ${d.name} (${d.description})`, {
+          this.scene.add.text(4, 156 + i * 17, `• ${d.name} (${d.description})`, {
             fontFamily: PIXEL_FONT,
             fontSize: '10px',
             color: RARITY_COLORS[d.rarity],
+          })
+        );
+      });
+    }
+
+    // 좌측 하단: 획득한 전략 특전
+    this.content.add(
+      this.scene.add.text(0, 232, '■ 활성 전략 특전', {
+        fontFamily: PIXEL_FONT,
+        fontSize: '12px',
+        color: '#c084fc',
+      })
+    );
+    if (state.perks.length === 0) {
+      this.content.add(
+        this.scene.add.text(4, 254, '100m / 300m / 500m / 700m 돌파 시 획득', {
+          fontFamily: PIXEL_FONT,
+          fontSize: '10px',
+          color: '#64748b',
+        })
+      );
+    } else {
+      state.perks.forEach((pid, i) => {
+        const pd = PERK_DEFS[pid];
+        this.content.add(
+          this.scene.add.text(4, 254 + i * 20, `◆ [${pd.categoryLabel}] ${pd.name} — ${pd.description}`, {
+            fontFamily: PIXEL_FONT,
+            fontSize: '9px',
+            color: pd.color,
+            wordWrap: { width: 300 },
           })
         );
       });

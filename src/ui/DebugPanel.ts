@@ -21,6 +21,8 @@ export interface DebugActions {
   setTime: (sec: number) => void;
   teleportDepth: (depth: number) => void;
   teleportRuin: () => void;
+  teleportAltar: () => void;
+  openPerkModal: () => void;
   giveItem: (id: ItemId, count: number) => void;
   nextHelmet: () => void;
   nextPickaxe: () => void;
@@ -91,6 +93,8 @@ export class DebugPanel {
     addBtn(gTime, '깊이 600m', () => this.actions.teleportDepth(600));
     addBtn(gTime, '1000m 시설', () => this.actions.teleportDepth(1000));
     addBtn(gTime, '유적 이동', () => this.actions.teleportRuin());
+    addBtn(gTime, '도박 제단 이동', () => this.actions.teleportAltar());
+    addBtn(gTime, '특전 뽑기', () => this.actions.openPerkModal());
 
     const gItem = makeSec('장비 / 아이템 / 유물');
     addBtn(gItem, '광부 모자↑', () => this.actions.nextHelmet());

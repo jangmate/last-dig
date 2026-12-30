@@ -21,6 +21,7 @@ export const enum BlockId {
   CHEST = 16,
   GLOW_MUSHROOM = 17,
   RUIN_GLYPH = 18,
+  GAS_POCKET = 19,
 }
 
 /** 타일 채굴 시 효과음 카테고리 */
@@ -355,6 +356,42 @@ export interface RuinInstance {
   traps?: RuinTrap[];
 }
 
+/** 전략 특전 ID (지층 돌파 3지선다) */
+export type PerkId =
+  | 'combo_frenzy'
+  | 'blast_harvester'
+  | 'sonic_shatter'
+  | 'adrenaline_rush'
+  | 'midas_touch'
+  | 'chrono_siphon'
+  | 'thermal_core'
+  | 'chain_miner'
+  | 'demolition_expert'
+  | 'deep_radar'
+  | 'blood_pact'
+  | 'lucky_gambler';
+
+/** 전략 특전 분류 */
+export type PerkCategory = 'mining' | 'explosive' | 'explore' | 'gamble';
+
+/** 전략 특전 데이터 정의 */
+export interface PerkDef {
+  id: PerkId;
+  name: string;
+  category: PerkCategory;
+  categoryLabel: string;
+  description: string;
+  color: string;
+}
+
+/** 금지된 거래(도박) 제단 */
+export interface GambleAltar {
+  id: string;
+  tx: number;
+  ty: number;
+  used: boolean;
+}
+
 /** 활성 버프 */
 export interface ActiveBuff {
   id: 'energy_drink' | 'time_freeze' | 'golden_mole' | 'crust_heart';
@@ -396,6 +433,10 @@ export interface PlayerState {
   resonanceCooldownMax: number;
   resonanceCooldown: number;
   buffs: ActiveBuff[];
+  perks: PerkId[];
+  comboCount: number;
+  comboTimer: number;
+  feverActive: boolean;
   invulnTimer: number;
   godMode: boolean;
 }
