@@ -1,32 +1,24 @@
-import { GAME_WIDTH, PIXEL_FONT, formatTime } from '../config';
+import { PIXEL_FONT, formatTime } from '../config';
 
 // 상단 중앙 실시간 미사일 감시 레이더 & 10분 카운트다운 HUD
 
 export class MissileHUD {
   readonly container: Phaser.GameObjects.Container;
+  private frame: Phaser.GameObjects.Graphics;
   private radarGfx: Phaser.GameObjects.Graphics;
   private missileIcon: Phaser.GameObjects.Image;
   private timeText: Phaser.GameObjects.Text;
   private statusText: Phaser.GameObjects.Text;
-  private readonly panelX: number;
-  private readonly panelW = 390;
+  private panelX = 0;
+  private panelW = 390;
 
   constructor(scene: Phaser.Scene) {
-    this.panelX = Math.floor((GAME_WIDTH - this.panelW) / 2);
-
-    const frame = scene.add.graphics();
-    frame.fillStyle(0x090e16, 0.92);
-    frame.fillRect(this.panelX, 8, this.panelW, 56);
-    frame.lineStyle(2, 0x455873);
-    frame.strokeRect(this.panelX, 8, this.panelW, 56);
-    frame.fillStyle(0x162230);
-    frame.fillRect(this.panelX + 4, 12, this.panelW - 8, 48);
-
+    this.frame = scene.add.graphics();
     this.radarGfx = scene.add.graphics();
-    this.missileIcon = scene.add.image(this.panelX + 34, 34, 'ui_missile').setScale(0.9);
+    this.missileIcon = scene.add.image(0, 34, 'ui_missile').setScale(0.9);
 
     this.timeText = scene.add
-      .text(this.panelX + this.panelW - 14, 24, '10:00', {
+      .text(0, 24, '10:00', {
         fontFamily: PIXEL_FONT,
         fontSize: '18px',
         color: '#ffd66b',
@@ -34,7 +26,7 @@ export class MissileHUD {
       .setOrigin(1, 0.5);
 
     this.statusText = scene.add
-      .text(this.panelX + this.panelW - 14, 46, '접근률 0%', {
+      .text(0, 46, '접근률 0%', {
         fontFamily: PIXEL_FONT,
         fontSize: '10px',
         color: '#94a3b8',
@@ -42,12 +34,30 @@ export class MissileHUD {
       .setOrigin(1, 0.5);
 
     this.container = scene.add.container(0, 0, [
-      frame,
+      this.frame,
       this.radarGfx,
       this.missileIcon,
       this.timeText,
       this.statusText,
     ]);
+
+    this.resize(scene.scale.width);
+  }
+
+  resize(viewW: number): void {
+    this.panelW = Math.min(390, Math.max(260, viewW - 20));
+    this.panelX = Math.floor((viewW - this.panelW) / 2);
+
+    this.frame.clear();
+    this.frame.fillStyle(0x090e16, 0.88);
+    this.frame.fillRect(this.panelX, 8, this.panelW, 56);
+    this.frame.lineStyle(2, 0x455873);
+    this.frame.strokeRect(this.panelX, 8, this.panelW, 56);
+    this.frame.fillStyle(0x162230, 0.9);
+    this.frame.fillRect(this.panelX + 4, 12, this.panelW - 8, 48);
+
+    this.timeText.setPosition(this.panelX + this.panelW - 14, 24);
+    this.statusText.setPosition(this.panelX + this.panelW - 14, 46);
   }
 
   update(remaining: number, progress: number, frozen: boolean, nowSec: number): void {

@@ -1,5 +1,7 @@
-import { GAME_WIDTH, PIXEL_FONT } from '../config';
+import { PIXEL_FONT } from '../config';
+import { saveSystem } from '../systems/SaveSystem';
 import type { ToastMessage } from '../types';
+import { shouldShowMobilePad } from './MobileGamepad';
 
 // 아이템 획득, 지층 진입, 유물 기억용 픽셀아트 알림(토스트)
 
@@ -14,6 +16,11 @@ export class NotificationUI {
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
+  }
+
+  private getBaseY(): number {
+    if (this.scene.scale.width < 720) return 192;
+    return shouldShowMobilePad(saveSystem.getSettings().touchControls) ? 136 : 76;
   }
 
   push(msg: Omit<ToastMessage, 'id'>): void {
@@ -45,7 +52,9 @@ export class NotificationUI {
       maxTextW = Math.max(maxTextW, sub.width);
     }
 
-    const w = Math.max(200, Math.ceil(maxTextW) + 32);
+    const maxAllowedW = this.scene.scale.width - 24;
+    const rawW = Math.max(200, Math.ceil(maxTextW) + 32);
+    const w = Math.min(rawW, maxAllowedW);
     const h = msg.subText ? 44 : 28;
     const bg = this.scene.add.graphics();
     bg.fillStyle(0x0b1019, 0.94);
@@ -53,16 +62,28 @@ export class NotificationUI {
     bg.lineStyle(2, Phaser.Display.Color.HexStringToColor(msg.color || '#ffd66b').color);
     bg.strokeRect(-w / 2, 0, w, h);
 
+    if (rawW > maxAllowedW) {
+      const scale = Math.max(0.76, (maxAllowedW - 20) / maxTextW);
+      title.setScale(scale);
+      sub?.setScale(scale);
+    }
+
     children.push(bg, title);
     if (sub) children.push(sub);
 
-    const c = this.scene.add.container(GAME_WIDTH / 2, 76 + this.toasts.length * 52, children);
+    const c = this.scene.add.container(
+      this.scene.scale.width / 2,
+      this.getBaseY() + this.toasts.length * 52,
+      children
+    );
     c.setAlpha(0);
     this.scene.tweens.add({ targets: c, alpha: 1, duration: 180 });
     this.toasts.push({ container: c, remaining: msg.duration || 2.8 });
   }
 
   update(dt: number): void {
+    const centerX = this.scene.scale.width / 2;
+    const baseY = this.getBaseY();
     for (let i = this.toasts.length - 1; i >= 0; i--) {
       const t = this.toasts[i];
       t.remaining -= dt;
@@ -74,7 +95,8 @@ export class NotificationUI {
       }
     }
     this.toasts.forEach((t, idx) => {
-      const targetY = 76 + idx * 52;
+      const targetY = baseY + idx * 52;
+      t.container.x = centerX;
       t.container.y += (targetY - t.container.y) * Math.min(1, dt * 10);
     });
   }

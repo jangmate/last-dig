@@ -1,4 +1,4 @@
-import { CUTSCENE_MILESTONES, GAME_WIDTH, PIXEL_FONT } from '../config';
+import { CUTSCENE_MILESTONES, PIXEL_FONT } from '../config';
 import { drawDescentCutscene } from '../cutscenes/DescentCutscene';
 import { drawFlightCutscene } from '../cutscenes/FlightCutscene';
 import { ImpactCutscene } from '../cutscenes/ImpactCutscene';
@@ -25,21 +25,36 @@ export class CutsceneScene extends Phaser.Scene {
   private onImpactDone: (() => void) | null = null;
   private unsubs: (() => void)[] = [];
 
-  private readonly pw = 320;
+  private pw = 320;
   private readonly ph = 112;
+  private px = 0;
+  private py = 92;
+  private resizeHandler: (() => void) | null = null;
 
   constructor() {
     super('CutsceneScene');
   }
 
+  private layout(): void {
+    const vw = this.scale.width;
+    this.pw = Math.min(320, vw - 32);
+    this.px = Math.floor((vw - this.pw) / 2);
+    this.py = vw < 720 ? 168 : 92;
+    this.headerText?.setPosition(this.px + 6, this.py - 8);
+    this.msgText?.setPosition(this.px + this.pw / 2, this.py + this.ph + 14);
+    this.skipText?.setPosition(this.px + this.pw - 4, this.py - 8);
+  }
+
   create(): void {
     this.audio = new AudioSystem(saveSystem.getSettings());
-    const px = Math.floor((GAME_WIDTH - this.pw) / 2);
-    const py = 92;
+    const vw = this.scale.width;
+    this.pw = Math.min(320, vw - 32);
+    this.px = Math.floor((vw - this.pw) / 2);
+    this.py = vw < 720 ? 168 : 92;
 
     this.gfx = this.add.graphics();
     this.headerText = this.add
-      .text(px + 6, py - 8, '', {
+      .text(this.px + 6, this.py - 8, '', {
         fontFamily: PIXEL_FONT,
         fontSize: '10px',
         color: '#ff456a',
@@ -48,7 +63,7 @@ export class CutsceneScene extends Phaser.Scene {
       })
       .setOrigin(0, 1);
     this.msgText = this.add
-      .text(px + this.pw / 2, py + this.ph + 14, '', {
+      .text(this.px + this.pw / 2, this.py + this.ph + 14, '', {
         fontFamily: PIXEL_FONT,
         fontSize: '12px',
         color: '#fff4d6',
@@ -57,7 +72,7 @@ export class CutsceneScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
     this.skipText = this.add
-      .text(px + this.pw - 4, py - 8, '[ENTER] 스킵', {
+      .text(this.px + this.pw - 4, this.py - 8, '[ENTER] 스킵', {
         fontFamily: PIXEL_FONT,
         fontSize: '9px',
         color: '#94a3b8',
@@ -65,6 +80,9 @@ export class CutsceneScene extends Phaser.Scene {
         padding: { x: 4, y: 2 },
       })
       .setOrigin(1, 1);
+
+    this.resizeHandler = () => this.layout();
+    this.scale.on('resize', this.resizeHandler);
 
     this.container = this.add
       .container(0, 0, [this.gfx, this.headerText, this.msgText, this.skipText])
@@ -90,6 +108,10 @@ export class CutsceneScene extends Phaser.Scene {
     );
 
     this.events.once('shutdown', () => {
+      if (this.resizeHandler) {
+        this.scale.off('resize', this.resizeHandler);
+        this.resizeHandler = null;
+      }
       this.unsubs.forEach((u) => u());
       this.unsubs = [];
       this.impactCutscene?.destroy();
@@ -162,8 +184,8 @@ export class CutsceneScene extends Phaser.Scene {
       return;
     }
 
-    const px = Math.floor((GAME_WIDTH - this.pw) / 2);
-    const py = 92;
+    const px = this.px;
+    const py = this.py;
     this.gfx.clear();
 
     // 프레임 외곽

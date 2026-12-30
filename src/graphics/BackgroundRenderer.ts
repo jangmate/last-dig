@@ -109,11 +109,19 @@ export class BackgroundRenderer {
     return (rr << 16) | (rg << 8) | rb;
   }
 
-  update(dt: number, camY: number, camX: number, depth: number, dangerRatio: number): void {
+  update(
+    dt: number,
+    camY: number,
+    camX: number,
+    depth: number,
+    dangerRatio: number,
+    viewW = GAME_WIDTH,
+    viewH = GAME_HEIGHT
+  ): void {
     this.time += dt;
     for (const c of this.clouds) {
       c.x += c.speed * dt;
-      if (c.x > GAME_WIDTH + 100) c.x = -c.w - 40;
+      if (c.x > viewW + 100) c.x = -c.w - 40;
     }
 
     const groundScreenY = SURFACE_Y * TILE_SIZE - camY;
@@ -132,11 +140,11 @@ export class BackgroundRenderer {
 
       // 단계적 밴드 하늘 (픽셀아트 느낌)
       const bands = 6;
-      const skyH = Math.min(GAME_HEIGHT, groundScreenY + 40);
+      const skyH = Math.min(viewH, groundScreenY + 40);
       const bh = Math.ceil(skyH / bands);
       for (let i = 0; i < bands; i++) {
         this.skyGfx.fillStyle(this.lerpColor(topCol, midCol, i / (bands - 1)));
-        this.skyGfx.fillRect(0, i * bh, GAME_WIDTH, bh + 1);
+        this.skyGfx.fillRect(0, i * bh, viewW, bh + 1);
       }
 
       // 미사일 비행운 (하늘 대각선)
@@ -160,7 +168,7 @@ export class BackgroundRenderer {
       // 원거리 산 실루엣
       const mY = Math.max(0, groundScreenY - 76);
       this.skyGfx.fillStyle(this.lerpColor(0x465269, 0x3b151a, dangerRatio));
-      for (let x = -40; x < GAME_WIDTH + 60; x += 90) {
+      for (let x = -40; x < viewW + 60; x += 90) {
         const px = x - ((camX * 0.08) % 90);
         const h = 36 + Math.abs(Math.sin(x * 0.05)) * 38;
         this.skyGfx.fillRect(px, mY + (76 - h), 86, h + 16);
@@ -170,14 +178,15 @@ export class BackgroundRenderer {
       // 원거리 도시 스카이라인
       const cityCol = this.lerpColor(0x283244, 0x260d12, dangerRatio);
       this.skyGfx.fillStyle(cityCol);
-      for (let i = 0; i < 20; i++) {
+      const cityCount = Math.ceil(viewW / 54) + 2;
+      for (let i = 0; i < cityCount; i++) {
         const bx = i * 54 - ((camX * 0.14) % 54);
         const bh2 = 24 + ((i * 37) % 44);
         this.skyGfx.fillRect(bx, groundScreenY - bh2, 34, bh2 + 8);
       }
       // 창문 불빛
       this.skyGfx.fillStyle(dangerRatio > 0.65 ? 0xff456a : 0xffd66b, 0.55);
-      for (let i = 0; i < 20; i += 2) {
+      for (let i = 0; i < cityCount; i += 2) {
         const bx = i * 54 - ((camX * 0.14) % 54);
         this.skyGfx.fillRect(bx + 8, groundScreenY - 22, 4, 4);
         this.skyGfx.fillRect(bx + 18, groundScreenY - 30, 4, 4);
@@ -186,17 +195,17 @@ export class BackgroundRenderer {
 
     // 지하 배경 (지표면 아래 영역)
     const startY = Math.max(0, groundScreenY);
-    if (startY < GAME_HEIGHT) {
+    if (startY < viewH) {
       const layer = getLayerByDepth(depth);
       this.undergroundGfx.fillStyle(layer.bgColor);
-      this.undergroundGfx.fillRect(0, startY, GAME_WIDTH, GAME_HEIGHT - startY);
+      this.undergroundGfx.fillRect(0, startY, viewW, viewH - startY);
 
       // 패럴랙스 암석 벽면 패턴
       const offX = Math.floor(camX * 0.25) % 64;
       const offY = Math.floor(camY * 0.25) % 64;
       this.undergroundGfx.fillStyle(layer.bgAccentColor, 0.55);
-      for (let y = startY - offY - 64; y < GAME_HEIGHT + 64; y += 64) {
-        for (let x = -offX - 64; x < GAME_WIDTH + 64; x += 64) {
+      for (let y = startY - offY - 64; y < viewH + 64; y += 64) {
+        for (let x = -offX - 64; x < viewW + 64; x += 64) {
           this.undergroundGfx.fillRect(x + 8, y + 6, 22, 16);
           this.undergroundGfx.fillRect(x + 36, y + 34, 18, 20);
         }
@@ -206,31 +215,31 @@ export class BackgroundRenderer {
       if (layer.id === 'mine') {
         this.undergroundGfx.fillStyle(0x3a2618, 0.35);
         const beamOff = Math.floor(camX * 0.4) % 160;
-        for (let x = -beamOff; x < GAME_WIDTH; x += 160) {
-          this.undergroundGfx.fillRect(x, startY, 10, GAME_HEIGHT - startY);
+        for (let x = -beamOff; x < viewW; x += 160) {
+          this.undergroundGfx.fillRect(x, startY, 10, viewH - startY);
         }
       } else if (layer.id === 'ruin') {
         this.undergroundGfx.fillStyle(0xd4a948, 0.08);
         const rOff = Math.floor(camX * 0.3) % 128;
-        for (let x = -rOff; x < GAME_WIDTH; x += 128) {
-          this.undergroundGfx.fillRect(x + 20, startY, 16, GAME_HEIGHT - startY);
+        for (let x = -rOff; x < viewW; x += 128) {
+          this.undergroundGfx.fillRect(x + 20, startY, 16, viewH - startY);
         }
       } else if (layer.id === 'deep_cave') {
         this.undergroundGfx.fillStyle(0x38bdf8, 0.08);
         for (let i = 0; i < 6; i++) {
-          const cx = ((i * 187 - camX * 0.2) % GAME_WIDTH + GAME_WIDTH) % GAME_WIDTH;
-          const cy = startY + ((i * 109 + Math.sin(this.time + i) * 18) % Math.max(80, GAME_HEIGHT - startY));
+          const cx = ((i * 187 - camX * 0.2) % viewW + viewW) % viewW;
+          const cy = startY + ((i * 109 + Math.sin(this.time + i) * 18) % Math.max(80, viewH - startY));
           this.undergroundGfx.fillRect(cx, cy, 4, 12);
         }
       } else if (layer.id === 'lava') {
         const pulse = 0.08 + Math.sin(this.time * 2.5) * 0.04;
         this.undergroundGfx.fillStyle(0xff4526, pulse);
-        this.undergroundGfx.fillRect(0, GAME_HEIGHT - 120, GAME_WIDTH, 120);
+        this.undergroundGfx.fillRect(0, viewH - 120, viewW, 120);
       } else if (layer.id === 'forgotten') {
         this.undergroundGfx.fillStyle(0x4fd1c5, 0.12);
         const fOff = Math.floor(camX * 0.35) % 140;
-        for (let x = -fOff; x < GAME_WIDTH; x += 140) {
-          this.undergroundGfx.fillRect(x + 40, startY, 2, GAME_HEIGHT - startY);
+        for (let x = -fOff; x < viewW; x += 140) {
+          this.undergroundGfx.fillRect(x + 40, startY, 2, viewH - startY);
         }
       }
     }

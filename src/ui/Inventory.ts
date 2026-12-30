@@ -1,4 +1,4 @@
-import { GAME_HEIGHT, GAME_WIDTH, PIXEL_FONT, RARITY_COLORS } from '../config';
+import { PIXEL_FONT, RARITY_COLORS } from '../config';
 import { ITEM_DEFS } from '../data/items';
 import { RELIC_DEFS } from '../data/relics';
 import type { ItemId, PlayerState } from '../types';
@@ -7,20 +7,24 @@ import type { ItemId, PlayerState } from '../types';
 
 export class InventoryUI {
   readonly container: Phaser.GameObjects.Container;
+  private dim: Phaser.GameObjects.Rectangle;
+  private panelContainer: Phaser.GameObjects.Container;
   private content: Phaser.GameObjects.Container;
   private visible = false;
   private scene: Phaser.Scene;
+  private readonly modalW = 640;
+  private readonly modalH = 400;
 
   constructor(scene: Phaser.Scene, onClose: () => void) {
     this.scene = scene;
-    const dim = scene.add
-      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0.72)
+    this.dim = scene.add
+      .rectangle(0, 0, scene.scale.width, scene.scale.height, 0x000000, 0.72)
       .setInteractive();
 
-    const w = 640;
-    const h = 400;
-    const x = (GAME_WIDTH - w) / 2;
-    const y = (GAME_HEIGHT - h) / 2;
+    const w = this.modalW;
+    const h = this.modalH;
+    const x = -w / 2;
+    const y = -h / 2;
 
     const panel = scene.add.graphics();
     panel.fillStyle(0x0d131d, 0.96);
@@ -47,10 +51,22 @@ export class InventoryUI {
     closeBtn.on('pointerdown', onClose);
 
     this.content = scene.add.container(x + 20, y + 52);
+    this.panelContainer = scene.add.container(0, 0, [panel, title, closeBtn, this.content]);
+
     this.container = scene.add
-      .container(0, 0, [dim, panel, title, closeBtn, this.content])
+      .container(0, 0, [this.dim, this.panelContainer])
       .setVisible(false)
       .setDepth(120);
+
+    this.layout(scene.scale.width, scene.scale.height);
+  }
+
+  layout(viewW: number, viewH: number): void {
+    this.dim.setPosition(viewW / 2, viewH / 2);
+    this.dim.setSize(viewW, viewH);
+    const scale = Math.min(1, (viewW - 20) / this.modalW, (viewH - 20) / this.modalH);
+    this.panelContainer.setPosition(viewW / 2, viewH / 2);
+    this.panelContainer.setScale(scale);
   }
 
   isOpen(): boolean {

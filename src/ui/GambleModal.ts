@@ -1,4 +1,4 @@
-import { GAME_HEIGHT, GAME_WIDTH, PIXEL_FONT, formatTime } from '../config';
+import { PIXEL_FONT, formatTime } from '../config';
 import type { PlayerState } from '../types';
 
 // 금지된 거래(도박) 제단 모달 — 하이리스크/하이리턴 3종 베팅
@@ -8,9 +8,13 @@ export type GambleOptionId = 'blood' | 'time' | 'roulette';
 export class GambleModalUI {
   readonly container: Phaser.GameObjects.Container;
   private scene: Phaser.Scene;
+  private dim: Phaser.GameObjects.Rectangle;
+  private panelContainer: Phaser.GameObjects.Container;
   private bodyContainer: Phaser.GameObjects.Container;
   private statsText: Phaser.GameObjects.Text;
   private visible = false;
+  private readonly modalW = 640;
+  private readonly modalH = 360;
   private affordable: Record<GambleOptionId, boolean> = {
     blood: false,
     time: false,
@@ -28,14 +32,14 @@ export class GambleModalUI {
     this.onBet = onBet;
     this.onClose = onClose;
 
-    const dim = scene.add
-      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x09040e, 0.8)
+    this.dim = scene.add
+      .rectangle(0, 0, scene.scale.width, scene.scale.height, 0x09040e, 0.8)
       .setInteractive();
 
-    const w = 640;
-    const h = 360;
-    const x = (GAME_WIDTH - w) / 2;
-    const y = (GAME_HEIGHT - h) / 2;
+    const w = this.modalW;
+    const h = this.modalH;
+    const x = -w / 2;
+    const y = -h / 2;
 
     const panel = scene.add.graphics();
     panel.fillStyle(0x130b1c, 0.97);
@@ -60,7 +64,7 @@ export class GambleModalUI {
       .setOrigin(1, 0);
 
     const closeBtn = scene.add
-      .text(GAME_WIDTH / 2, y + h - 26, '[ESC] 안전하게 떠나기', {
+      .text(0, y + h - 26, '[ESC] 안전하게 떠나기', {
         fontFamily: PIXEL_FONT,
         fontSize: '12px',
         color: '#cbd5e1',
@@ -75,10 +79,27 @@ export class GambleModalUI {
     });
 
     this.bodyContainer = scene.add.container(x + 22, y + 64);
+    this.panelContainer = scene.add.container(0, 0, [
+      panel,
+      title,
+      this.statsText,
+      this.bodyContainer,
+      closeBtn,
+    ]);
     this.container = scene.add
-      .container(0, 0, [dim, panel, title, this.statsText, this.bodyContainer, closeBtn])
+      .container(0, 0, [this.dim, this.panelContainer])
       .setVisible(false)
       .setDepth(142);
+
+    this.layout(scene.scale.width, scene.scale.height);
+  }
+
+  layout(viewW: number, viewH: number): void {
+    this.dim.setPosition(viewW / 2, viewH / 2);
+    this.dim.setSize(viewW, viewH);
+    const scale = Math.min(1, (viewW - 20) / this.modalW, (viewH - 20) / this.modalH);
+    this.panelContainer.setPosition(viewW / 2, viewH / 2);
+    this.panelContainer.setScale(scale);
   }
 
   isOpen(): boolean {

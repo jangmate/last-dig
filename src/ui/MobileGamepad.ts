@@ -1,4 +1,4 @@
-// 모바일/터치 기기용 멀티터치 픽셀아트 가상 게임패드
+// 모바일/터치 기기용 최신 투명 플로팅 가상 조이스틱 & 글래스 원형 게임패드
 
 export type MobilePadAction =
   | 'jump'
@@ -46,13 +46,16 @@ export class MobileGamepad {
   };
 
   private root: HTMLDivElement;
-  private keyEls: Record<'up' | 'down' | 'left' | 'right', HTMLDivElement>;
+  private joystickEl: HTMLDivElement;
+  private knobEl: HTMLDivElement;
+  private dirHints: Record<'up' | 'down' | 'left' | 'right', HTMLElement>;
   private resBtn: HTMLButtonElement;
   private resSub: HTMLElement;
   private interactBtn: HTMLButtonElement;
   private lightBtn: HTMLButtonElement;
+  private fsBtn: HTMLButtonElement;
 
-  private dpadPointerId: number | null = null;
+  private joyPointerId: number | null = null;
   private gameplayVisible = false;
   private setting: 'auto' | 'on' | 'off';
   private active = false;
@@ -61,6 +64,7 @@ export class MobileGamepad {
   private onLayoutChange?: () => void;
   private resizeHandler: () => void;
   private blurHandler: () => void;
+  private fsHandler: () => void;
 
   constructor(
     setting: 'auto' | 'on' | 'off',
@@ -75,20 +79,22 @@ export class MobileGamepad {
     root.id = 'mobile-gamepad';
     root.className = 'mobile-gamepad hidden';
 
-    // 상단 유틸리티 바 (가방, 조명, 슬롯 이전/다음, 일시정지)
+    // 슬림 반투명 필(Pill) 유틸리티 바
     const utilBar = document.createElement('div');
     utilBar.className = 'mp-util-bar';
 
-    const makeUtil = (label: string, action: MobilePadAction) => {
+    const makeUtil = (label: string, title: string, onPress: () => void) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'mp-util-btn';
       btn.textContent = label;
+      btn.setAttribute('aria-label', title);
+      btn.title = title;
       btn.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
         btn.classList.add('active');
-        this.onAction(action);
+        onPress();
       });
       const rel = () => btn.classList.remove('active');
       btn.addEventListener('pointerup', rel);
@@ -98,83 +104,83 @@ export class MobileGamepad {
       return btn;
     };
 
-    makeUtil('◀ 슬롯', 'slotPrev');
-    makeUtil('슬롯 ▶', 'slotNext');
-    makeUtil('🎒 가방', 'inv');
-    this.lightBtn = makeUtil('💡 조명', 'f');
-    makeUtil('⏸', 'esc');
+    makeUtil('◀', '이전 슬롯', () => this.onAction('slotPrev'));
+    makeUtil('▶', '다음 슬롯', () => this.onAction('slotNext'));
+    makeUtil('🎒', '인벤토리', () => this.onAction('inv'));
+    this.lightBtn = makeUtil('💡', '조명 ON/OFF', () => this.onAction('f'));
+    makeUtil('⏸', '일시정지', () => this.onAction('esc'));
+    this.fsBtn = makeUtil('⛶', '전체화면 전환', () => this.toggleFullscreen());
 
-    // 메인 컨트롤 행 (좌 D-Pad, 우 액션 버튼)
-    const row = document.createElement('div');
-    row.className = 'mp-controls-row';
-
-    // 좌측 D-Pad (슬라이드 조작 지원)
-    const dpad = document.createElement('div');
-    dpad.className = 'mp-dpad';
-    dpad.innerHTML = `
-      <div></div>
-      <div class="mp-dpad-key" data-dir="up">▲</div>
-      <div></div>
-      <div class="mp-dpad-key" data-dir="left">◀</div>
-      <div class="mp-dpad-center">이동</div>
-      <div class="mp-dpad-key" data-dir="right">▶</div>
-      <div></div>
-      <div class="mp-dpad-key" data-dir="down">▼</div>
-      <div></div>
+    // 좌측 플로팅 반투명 가상 아날로그 조이스틱
+    const joystick = document.createElement('div');
+    joystick.className = 'mp-joystick';
+    joystick.innerHTML = `
+      <span class="mp-joy-arrow up">▲</span>
+      <span class="mp-joy-arrow down">▼</span>
+      <span class="mp-joy-arrow left">◀</span>
+      <span class="mp-joy-arrow right">▶</span>
+      <div class="mp-knob"></div>
     `;
-    this.keyEls = {
-      up: dpad.querySelector('[data-dir="up"]')!,
-      down: dpad.querySelector('[data-dir="down"]')!,
-      left: dpad.querySelector('[data-dir="left"]')!,
-      right: dpad.querySelector('[data-dir="right"]')!,
+    this.joystickEl = joystick;
+    this.knobEl = joystick.querySelector('.mp-knob')!;
+    this.dirHints = {
+      up: joystick.querySelector('.mp-joy-arrow.up')!,
+      down: joystick.querySelector('.mp-joy-arrow.down')!,
+      left: joystick.querySelector('.mp-joy-arrow.left')!,
+      right: joystick.querySelector('.mp-joy-arrow.right')!,
     };
 
-    const updateDpadFromPointer = (clientX: number, clientY: number) => {
-      const rect = dpad.getBoundingClientRect();
+    const updateJoystick = (clientX: number, clientY: number) => {
+      const rect = joystick.getBoundingClientRect();
       const cx = rect.left + rect.width / 2;
       const cy = rect.top + rect.height / 2;
-      const dx = clientX - cx;
-      const dy = clientY - cy;
-      const dead = Math.min(rect.width, rect.height) * 0.14;
+      const rawDx = clientX - cx;
+      const rawDy = clientY - cy;
+      const dist = Math.hypot(rawDx, rawDy);
+      const maxR = Math.min(rect.width, rect.height) * 0.3;
+      const dead = 12;
 
-      this.state.left = dx < -dead;
-      this.state.right = dx > dead;
-      this.state.up = dy < -dead;
-      this.state.down = dy > dead;
-      this.syncDpadClasses();
+      const clampedDist = Math.min(dist, maxR);
+      const angle = Math.atan2(rawDy, rawDx);
+      const kx = dist > 0 ? Math.cos(angle) * clampedDist : 0;
+      const ky = dist > 0 ? Math.sin(angle) * clampedDist : 0;
+      this.knobEl.style.transform = `translate(${kx.toFixed(1)}px, ${ky.toFixed(1)}px)`;
+
+      this.state.left = rawDx < -dead;
+      this.state.right = rawDx > dead;
+      this.state.up = rawDy < -dead;
+      this.state.down = rawDy > dead;
+      joystick.classList.add('dragging');
+      this.syncJoystickVisuals();
     };
 
-    dpad.addEventListener('pointerdown', (e) => {
+    joystick.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      this.dpadPointerId = e.pointerId;
-      dpad.setPointerCapture?.(e.pointerId);
-      updateDpadFromPointer(e.clientX, e.clientY);
+      this.joyPointerId = e.pointerId;
+      joystick.setPointerCapture?.(e.pointerId);
+      updateJoystick(e.clientX, e.clientY);
     });
-    dpad.addEventListener('pointermove', (e) => {
-      if (this.dpadPointerId !== e.pointerId) return;
+    joystick.addEventListener('pointermove', (e) => {
+      if (this.joyPointerId !== e.pointerId) return;
       e.preventDefault();
-      updateDpadFromPointer(e.clientX, e.clientY);
+      updateJoystick(e.clientX, e.clientY);
     });
-    const clearDpad = (e: PointerEvent) => {
-      if (this.dpadPointerId !== e.pointerId) return;
-      this.dpadPointerId = null;
-      this.state.left = false;
-      this.state.right = false;
-      this.state.up = false;
-      this.state.down = false;
-      this.syncDpadClasses();
+    const clearJoystick = (e: PointerEvent) => {
+      if (this.joyPointerId !== e.pointerId) return;
+      this.joyPointerId = null;
+      this.resetJoystick();
     };
-    dpad.addEventListener('pointerup', clearDpad);
-    dpad.addEventListener('pointercancel', clearDpad);
+    joystick.addEventListener('pointerup', clearJoystick);
+    joystick.addEventListener('pointercancel', clearJoystick);
 
-    // 우측 액션 버튼 클러스터
-    const actions = document.createElement('div');
-    actions.className = 'mp-actions';
+    // 우측 글래스 원형 액션 버튼 아크
+    const arc = document.createElement('div');
+    arc.className = 'mp-arc';
 
-    const makeActionBtn = (
+    const makeCircleBtn = (
       cls: string,
-      label: string,
+      icon: string,
       sub: string,
       handlers: { onDown: () => void; onUp?: () => void }
     ) => {
@@ -182,8 +188,10 @@ export class MobileGamepad {
       btn.type = 'button';
       btn.className = `mp-btn ${cls}`;
       const mainEl = document.createElement('span');
-      mainEl.textContent = label;
+      mainEl.className = 'mp-btn-icon';
+      mainEl.textContent = icon;
       const subEl = document.createElement('small');
+      subEl.className = 'mp-btn-sub';
       subEl.textContent = sub;
       btn.append(mainEl, subEl);
 
@@ -204,20 +212,20 @@ export class MobileGamepad {
       };
       btn.addEventListener('pointerup', release);
       btn.addEventListener('pointercancel', release);
-      actions.appendChild(btn);
+      arc.appendChild(btn);
       return { btn, subEl };
     };
 
-    const interact = makeActionBtn('interact', '상호', 'E', {
+    const interact = makeCircleBtn('interact', 'E', '상호', {
       onDown: () => this.onAction('e'),
     });
     this.interactBtn = interact.btn;
 
-    makeActionBtn('use', '사용', '아이템', {
+    makeCircleBtn('use', '⚡', '사용', {
       onDown: () => this.onAction('useItem'),
     });
 
-    makeActionBtn('jump', '점프', '▲', {
+    makeCircleBtn('jump', '▲', '점프', {
       onDown: () => {
         this.state.jumpHeld = true;
         this.onAction('jump');
@@ -227,13 +235,13 @@ export class MobileGamepad {
       },
     });
 
-    const res = makeActionBtn('res', '공명', 'Q', {
+    const res = makeCircleBtn('res', 'Q', '공명', {
       onDown: () => this.onAction('q'),
     });
     this.resBtn = res.btn;
     this.resSub = res.subEl;
 
-    makeActionBtn('dig', '⛏ 채굴', '꾹 누르기', {
+    makeCircleBtn('dig', '⛏', '채굴', {
       onDown: () => {
         this.state.dig = true;
       },
@@ -242,8 +250,7 @@ export class MobileGamepad {
       },
     });
 
-    row.append(dpad, actions);
-    root.append(utilBar, row);
+    root.append(utilBar, joystick, arc);
     document.body.appendChild(root);
     this.root = root;
 
@@ -252,18 +259,44 @@ export class MobileGamepad {
       this.onLayoutChange?.();
     };
     this.blurHandler = () => this.resetAllInputs();
+    this.fsHandler = () => {
+      this.fsBtn.classList.toggle('on', !!document.fullscreenElement);
+    };
     window.addEventListener('resize', this.resizeHandler);
     window.addEventListener('orientationchange', this.resizeHandler);
     window.addEventListener('blur', this.blurHandler);
+    document.addEventListener('fullscreenchange', this.fsHandler);
 
     this.refreshVisibility();
   }
 
-  private syncDpadClasses(): void {
-    this.keyEls.left.classList.toggle('active', this.state.left);
-    this.keyEls.right.classList.toggle('active', this.state.right);
-    this.keyEls.up.classList.toggle('active', this.state.up);
-    this.keyEls.down.classList.toggle('active', this.state.down);
+  private toggleFullscreen(): void {
+    try {
+      if (document.fullscreenElement) {
+        void document.exitFullscreen?.().catch(() => {});
+      } else {
+        void document.documentElement.requestFullscreen?.().catch(() => {});
+      }
+    } catch {
+      // 일부 모바일 웹뷰/브라우저 미지원 무시
+    }
+  }
+
+  private syncJoystickVisuals(): void {
+    this.dirHints.left.classList.toggle('active', this.state.left);
+    this.dirHints.right.classList.toggle('active', this.state.right);
+    this.dirHints.up.classList.toggle('active', this.state.up);
+    this.dirHints.down.classList.toggle('active', this.state.down);
+  }
+
+  private resetJoystick(): void {
+    this.state.left = false;
+    this.state.right = false;
+    this.state.up = false;
+    this.state.down = false;
+    this.knobEl.style.transform = 'translate(0px, 0px)';
+    this.joystickEl.classList.remove('dragging');
+    this.syncJoystickVisuals();
   }
 
   isActive(): boolean {
@@ -296,20 +329,16 @@ export class MobileGamepad {
     if (!this.active) return;
     const ready = sync.resonanceCd <= 0;
     this.resBtn.classList.toggle('cooldown', !ready);
-    this.resSub.textContent = ready ? '준비' : `${Math.ceil(sync.resonanceCd)}s`;
+    this.resSub.textContent = ready ? '공명' : `${Math.ceil(sync.resonanceCd)}s`;
     this.interactBtn.classList.toggle('ready', sync.canInteract);
     this.lightBtn.classList.toggle('on', sync.lightOn);
   }
 
   resetAllInputs(): void {
-    this.dpadPointerId = null;
-    this.state.left = false;
-    this.state.right = false;
-    this.state.up = false;
-    this.state.down = false;
+    this.joyPointerId = null;
+    this.resetJoystick();
     this.state.jumpHeld = false;
     this.state.dig = false;
-    this.syncDpadClasses();
     this.root.querySelectorAll('.active').forEach((el) => el.classList.remove('active'));
   }
 
@@ -317,6 +346,7 @@ export class MobileGamepad {
     window.removeEventListener('resize', this.resizeHandler);
     window.removeEventListener('orientationchange', this.resizeHandler);
     window.removeEventListener('blur', this.blurHandler);
+    document.removeEventListener('fullscreenchange', this.fsHandler);
     document.body.classList.remove('mobile-pad-active');
     this.root.remove();
   }

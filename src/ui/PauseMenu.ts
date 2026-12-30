@@ -1,15 +1,19 @@
-import { GAME_HEIGHT, GAME_WIDTH, PIXEL_FONT } from '../config';
+import { PIXEL_FONT } from '../config';
 import { saveSystem } from '../systems/SaveSystem';
 
 // ESC 일시정지 메뉴 & 간단 설정 토글
 
 export class PauseMenuUI {
   readonly container: Phaser.GameObjects.Container;
+  private dim: Phaser.GameObjects.Rectangle;
+  private panelContainer: Phaser.GameObjects.Container;
   private visible = false;
   private flashBtn!: Phaser.GameObjects.Text;
   private shakeBtn!: Phaser.GameObjects.Text;
   private muteBtn!: Phaser.GameObjects.Text;
   private touchBtn!: Phaser.GameObjects.Text;
+  private readonly modalW = 320;
+  private readonly modalH = 342;
 
   constructor(
     scene: Phaser.Scene,
@@ -20,14 +24,14 @@ export class PauseMenuUI {
       onSettingsChanged: () => void;
     }
   ) {
-    const dim = scene.add
-      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0.72)
+    this.dim = scene.add
+      .rectangle(0, 0, scene.scale.width, scene.scale.height, 0x000000, 0.72)
       .setInteractive();
 
-    const w = 320;
-    const h = 342;
-    const x = (GAME_WIDTH - w) / 2;
-    const y = (GAME_HEIGHT - h) / 2;
+    const w = this.modalW;
+    const h = this.modalH;
+    const x = -w / 2;
+    const y = -h / 2;
 
     const panel = scene.add.graphics();
     panel.fillStyle(0x0d131d, 0.96);
@@ -36,7 +40,7 @@ export class PauseMenuUI {
     panel.strokeRect(x, y, w, h);
 
     const title = scene.add
-      .text(GAME_WIDTH / 2, y + 30, '일시정지', {
+      .text(0, y + 30, '일시정지', {
         fontFamily: PIXEL_FONT,
         fontSize: '20px',
         color: '#ffd66b',
@@ -45,7 +49,7 @@ export class PauseMenuUI {
 
     const makeBtn = (label: string, by: number, color: string, cb: () => void) => {
       const btn = scene.add
-        .text(GAME_WIDTH / 2, by, label, {
+        .text(0, by, label, {
           fontFamily: PIXEL_FONT,
           fontSize: '13px',
           color,
@@ -92,21 +96,32 @@ export class PauseMenuUI {
 
     this.syncLabels();
 
+    this.panelContainer = scene.add.container(0, 0, [
+      panel,
+      title,
+      resumeBtn,
+      this.muteBtn,
+      this.flashBtn,
+      this.shakeBtn,
+      this.touchBtn,
+      restartBtn,
+      titleBtn,
+    ]);
+
     this.container = scene.add
-      .container(0, 0, [
-        dim,
-        panel,
-        title,
-        resumeBtn,
-        this.muteBtn,
-        this.flashBtn,
-        this.shakeBtn,
-        this.touchBtn,
-        restartBtn,
-        titleBtn,
-      ])
+      .container(0, 0, [this.dim, this.panelContainer])
       .setVisible(false)
       .setDepth(130);
+
+    this.layout(scene.scale.width, scene.scale.height);
+  }
+
+  layout(viewW: number, viewH: number): void {
+    this.dim.setPosition(viewW / 2, viewH / 2);
+    this.dim.setSize(viewW, viewH);
+    const scale = Math.min(1, (viewW - 20) / this.modalW, (viewH - 20) / this.modalH);
+    this.panelContainer.setPosition(viewW / 2, viewH / 2);
+    this.panelContainer.setScale(scale);
   }
 
   private syncLabels(): void {

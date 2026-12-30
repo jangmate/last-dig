@@ -1,4 +1,4 @@
-import { GAME_HEIGHT, GAME_WIDTH, PIXEL_FONT, TARGET_DEPTH } from '../config';
+import { PIXEL_FONT, TARGET_DEPTH } from '../config';
 import { LAYER_DEFS } from '../data/layers';
 
 // 화면 우측 세로형 깊이 표시기 (0 ~ 1,000m 지층 색상 반영)
@@ -14,15 +14,73 @@ const LAYER_COLORS: Record<string, number> = {
 
 export class DepthMeter {
   readonly container: Phaser.GameObjects.Container;
+  private trackGfx: Phaser.GameObjects.Graphics;
+  private topLbl: Phaser.GameObjects.Text;
+  private botLbl: Phaser.GameObjects.Text;
   private marker: Phaser.GameObjects.Graphics;
   private markerText: Phaser.GameObjects.Text;
-  private readonly x = GAME_WIDTH - 24;
-  private readonly y = 104;
-  private readonly h = GAME_HEIGHT - 196;
+  private x = 0;
+  private y = 104;
+  private h = 344;
 
   constructor(scene: Phaser.Scene) {
-    const g = scene.add.graphics();
-    g.fillStyle(0x0c111a, 0.88);
+    this.trackGfx = scene.add.graphics();
+    this.topLbl = scene.add
+      .text(0, 0, '0m', {
+        fontFamily: PIXEL_FONT,
+        fontSize: '9px',
+        color: '#94a3b8',
+      })
+      .setOrigin(0.5);
+
+    this.botLbl = scene.add
+      .text(0, 0, '1000m', {
+        fontFamily: PIXEL_FONT,
+        fontSize: '9px',
+        color: '#4fd1c5',
+      })
+      .setOrigin(0.5);
+
+    this.marker = scene.add.graphics();
+    this.markerText = scene.add
+      .text(0, 0, '0m', {
+        fontFamily: PIXEL_FONT,
+        fontSize: '10px',
+        color: '#ffd66b',
+        backgroundColor: 'rgba(8,12,18,0.8)',
+        padding: { x: 3, y: 1 },
+      })
+      .setOrigin(1, 0.5);
+
+    this.container = scene.add.container(0, 0, [
+      this.trackGfx,
+      this.topLbl,
+      this.botLbl,
+      this.marker,
+      this.markerText,
+    ]);
+
+    this.resize(scene.scale.width, scene.scale.height);
+  }
+
+  resize(viewW: number, viewH: number, mobilePadActive = false): void {
+    const isPortrait = viewW < 720;
+    this.x = viewW - 24;
+    if (isPortrait) {
+      this.y = 160;
+      this.h = Math.max(180, viewH - 540);
+    } else if (mobilePadActive) {
+      // 가로 모바일 패드 활성 시 우하단 글래스 액션 아크 위에서 종료
+      this.y = 92;
+      this.h = Math.max(110, viewH - 328);
+    } else {
+      this.y = 104;
+      this.h = Math.max(140, viewH - 196);
+    }
+
+    const g = this.trackGfx;
+    g.clear();
+    g.fillStyle(0x0c111a, 0.8);
     g.fillRect(this.x - 4, this.y - 4, 20, this.h + 8);
     g.lineStyle(2, 0x3b4961);
     g.strokeRect(this.x - 4, this.y - 4, 20, this.h + 8);
@@ -36,34 +94,8 @@ export class DepthMeter {
       g.fillRect(this.x, y1, 12, Math.max(2, y2 - y1));
     }
 
-    const topLbl = scene.add
-      .text(this.x + 6, this.y - 12, '0m', {
-        fontFamily: PIXEL_FONT,
-        fontSize: '9px',
-        color: '#94a3b8',
-      })
-      .setOrigin(0.5);
-
-    const botLbl = scene.add
-      .text(this.x + 4, this.y + this.h + 12, '1000m', {
-        fontFamily: PIXEL_FONT,
-        fontSize: '9px',
-        color: '#4fd1c5',
-      })
-      .setOrigin(0.5);
-
-    this.marker = scene.add.graphics();
-    this.markerText = scene.add
-      .text(this.x - 12, this.y, '0m', {
-        fontFamily: PIXEL_FONT,
-        fontSize: '10px',
-        color: '#ffd66b',
-        backgroundColor: 'rgba(8,12,18,0.8)',
-        padding: { x: 3, y: 1 },
-      })
-      .setOrigin(1, 0.5);
-
-    this.container = scene.add.container(0, 0, [g, topLbl, botLbl, this.marker, this.markerText]);
+    this.topLbl.setPosition(this.x + 6, this.y - 12);
+    this.botLbl.setPosition(this.x + 4, this.y + this.h + 12);
   }
 
   update(depth: number): void {
