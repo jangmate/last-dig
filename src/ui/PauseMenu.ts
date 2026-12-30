@@ -9,6 +9,7 @@ export class PauseMenuUI {
   private flashBtn!: Phaser.GameObjects.Text;
   private shakeBtn!: Phaser.GameObjects.Text;
   private muteBtn!: Phaser.GameObjects.Text;
+  private touchBtn!: Phaser.GameObjects.Text;
 
   constructor(
     scene: Phaser.Scene,
@@ -24,7 +25,7 @@ export class PauseMenuUI {
       .setInteractive();
 
     const w = 320;
-    const h = 300;
+    const h = 342;
     const x = (GAME_WIDTH - w) / 2;
     const y = (GAME_HEIGHT - h) / 2;
 
@@ -35,7 +36,7 @@ export class PauseMenuUI {
     panel.strokeRect(x, y, w, h);
 
     const title = scene.add
-      .text(GAME_WIDTH / 2, y + 32, '일시정지', {
+      .text(GAME_WIDTH / 2, y + 30, '일시정지', {
         fontFamily: PIXEL_FONT,
         fontSize: '20px',
         color: '#ffd66b',
@@ -59,27 +60,35 @@ export class PauseMenuUI {
       return btn;
     };
 
-    const resumeBtn = makeBtn('계속하기 (ESC)', y + 82, '#4ade80', handlers.onResume);
-    this.muteBtn = makeBtn('', y + 124, '#e2e8f0', () => {
+    const resumeBtn = makeBtn('계속하기 (ESC)', y + 78, '#4ade80', handlers.onResume);
+    this.muteBtn = makeBtn('', y + 118, '#e2e8f0', () => {
       const s = saveSystem.getSettings();
       saveSystem.updateSettings({ muted: !s.muted });
       this.syncLabels();
       handlers.onSettingsChanged();
     });
-    this.flashBtn = makeBtn('', y + 162, '#e2e8f0', () => {
+    this.flashBtn = makeBtn('', y + 156, '#e2e8f0', () => {
       const s = saveSystem.getSettings();
       saveSystem.updateSettings({ reduceFlash: !s.reduceFlash });
       this.syncLabels();
       handlers.onSettingsChanged();
     });
-    this.shakeBtn = makeBtn('', y + 200, '#e2e8f0', () => {
+    this.shakeBtn = makeBtn('', y + 194, '#e2e8f0', () => {
       const s = saveSystem.getSettings();
       saveSystem.updateSettings({ reduceShake: !s.reduceShake });
       this.syncLabels();
       handlers.onSettingsChanged();
     });
-    const restartBtn = makeBtn('다시 시작', y + 240, '#ff8c32', handlers.onRestart);
-    const titleBtn = makeBtn('메인 화면', y + 276, '#ff8da3', handlers.onTitle);
+    this.touchBtn = makeBtn('', y + 232, '#ffd66b', () => {
+      const s = saveSystem.getSettings();
+      const next =
+        s.touchControls === 'auto' ? 'on' : s.touchControls === 'on' ? 'off' : 'auto';
+      saveSystem.updateSettings({ touchControls: next });
+      this.syncLabels();
+      handlers.onSettingsChanged();
+    });
+    const restartBtn = makeBtn('다시 시작', y + 276, '#ff8c32', handlers.onRestart);
+    const titleBtn = makeBtn('메인 화면', y + 314, '#ff8da3', handlers.onTitle);
 
     this.syncLabels();
 
@@ -92,6 +101,7 @@ export class PauseMenuUI {
         this.muteBtn,
         this.flashBtn,
         this.shakeBtn,
+        this.touchBtn,
         restartBtn,
         titleBtn,
       ])
@@ -101,9 +111,12 @@ export class PauseMenuUI {
 
   private syncLabels(): void {
     const s = saveSystem.getSettings();
+    const touchLabel =
+      s.touchControls === 'auto' ? '자동' : s.touchControls === 'on' ? 'ON' : 'OFF';
     this.muteBtn.setText(`사운드: ${s.muted ? 'OFF' : 'ON'}`);
     this.flashBtn.setText(`섬광 완화: ${s.reduceFlash ? 'ON' : 'OFF'}`);
     this.shakeBtn.setText(`흔들림 완화: ${s.reduceShake ? 'ON' : 'OFF'}`);
+    this.touchBtn.setText(`터치 패드: ${touchLabel}`);
   }
 
   isOpen(): boolean {

@@ -262,15 +262,15 @@ export class TitleScene extends Phaser.Scene {
       .setInteractive();
     const g = this.add.graphics();
     g.fillStyle(0x0c111a, 0.96);
-    g.fillRect(280, 110, 400, 320);
+    g.fillRect(280, 92, 400, 360);
     g.lineStyle(3, 0xffd66b);
-    g.strokeRect(280, 110, 400, 320);
+    g.strokeRect(280, 92, 400, 360);
 
     const children: Phaser.GameObjects.GameObject[] = [
       dim,
       g,
       this.add
-        .text(GAME_WIDTH / 2, 144, '게임 설정', {
+        .text(GAME_WIDTH / 2, 126, '게임 설정', {
           fontFamily: PIXEL_FONT,
           fontSize: '20px',
           color: '#ffd66b',
@@ -296,19 +296,39 @@ export class TitleScene extends Phaser.Scene {
       children.push(btn);
     };
 
-    addToggle('사운드 음소거', s.muted, 200, () => {
+    addToggle('사운드 음소거', s.muted, 178, () => {
       saveSystem.updateSettings({ muted: !s.muted });
       this.audio.updateSettings(saveSystem.getSettings());
     });
-    addToggle('섬광 효과 완화', s.reduceFlash, 246, () => {
+    addToggle('섬광 효과 완화', s.reduceFlash, 222, () => {
       saveSystem.updateSettings({ reduceFlash: !s.reduceFlash });
     });
-    addToggle('화면 흔들림 완화', s.reduceShake, 292, () => {
+    addToggle('화면 흔들림 완화', s.reduceShake, 266, () => {
       saveSystem.updateSettings({ reduceShake: !s.reduceShake });
     });
 
+    const touchLabel =
+      s.touchControls === 'auto' ? '자동' : s.touchControls === 'on' ? 'ON' : 'OFF';
+    const touchBtn = this.add
+      .text(GAME_WIDTH / 2, 310, `터치 패드: ${touchLabel}`, {
+        fontFamily: PIXEL_FONT,
+        fontSize: '13px',
+        color: s.touchControls === 'off' ? '#94a3b8' : '#ffd66b',
+        backgroundColor: '#1a2436',
+        padding: { x: 16, y: 8 },
+      })
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    touchBtn.on('pointerdown', () => {
+      const next =
+        s.touchControls === 'auto' ? 'on' : s.touchControls === 'on' ? 'off' : 'auto';
+      saveSystem.updateSettings({ touchControls: next });
+      this.showSettingsModal();
+    });
+    children.push(touchBtn);
+
     const fullBtn = this.add
-      .text(GAME_WIDTH / 2, 338, '전체화면 전환', {
+      .text(GAME_WIDTH / 2, 356, '전체화면 전환', {
         fontFamily: PIXEL_FONT,
         fontSize: '13px',
         color: '#38bdf8',
@@ -324,7 +344,7 @@ export class TitleScene extends Phaser.Scene {
     children.push(fullBtn);
 
     const closeBtn = this.add
-      .text(GAME_WIDTH / 2, 392, '[닫기]', {
+      .text(GAME_WIDTH / 2, 412, '[닫기]', {
         fontFamily: PIXEL_FONT,
         fontSize: '14px',
         color: '#ffd66b',

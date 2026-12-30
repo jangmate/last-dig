@@ -24,7 +24,11 @@ html,
 body {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+  -webkit-touch-callout: none;
   background-color: var(--bg);
   color: var(--text);
   font-family: var(--pixel-font);
@@ -37,6 +41,7 @@ body {
   align-items: center;
   justify-content: center;
   background: radial-gradient(circle at center, #111622 0%, #06080c 100%);
+  touch-action: none;
 }
 
 #game-container canvas {
@@ -45,7 +50,305 @@ body {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
   display: block;
+  touch-action: none;
   box-shadow: 0 0 0 2px #1c2433, 0 20px 60px rgba(0, 0, 0, 0.85);
+}
+
+/* ===================================================
+ * 모바일 반응형 레이아웃 & 픽셀아트 터치 게임패드
+ * =================================================== */
+:root {
+  --pad-h: min(44dvh, 296px);
+}
+
+.mobile-gamepad {
+  position: fixed;
+  z-index: 500;
+  font-family: var(--pixel-font);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-gamepad.hidden {
+  display: none !important;
+}
+
+/* 세로 모드: 상단에 게임 화면, 하단에 컨트롤러 덱 고정 (엄지가 화면을 가리지 않음) */
+@media (orientation: portrait) {
+  body.mobile-pad-active #game-container {
+    bottom: var(--pad-h);
+    align-items: center;
+    padding-top: env(safe-area-inset-top);
+    background: #080a0f;
+  }
+
+  .mobile-gamepad {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: var(--pad-h);
+    background: linear-gradient(180deg, #0e1420 0%, #080c14 100%);
+    border-top: 3px solid #35465e;
+    box-shadow: inset 0 2px 0 rgba(255, 214, 107, 0.14);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 8px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
+      max(12px, env(safe-area-inset-left));
+  }
+}
+
+/* 가로 모드: 전체화면 캔버스 위 반투명 코너 오버레이 */
+@media (orientation: landscape) {
+  body.mobile-pad-active #game-container {
+    inset: 0;
+  }
+
+  .mobile-gamepad {
+    inset: 0;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+      max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+
+  .mobile-gamepad .mp-util-bar {
+    align-self: center;
+    margin-top: 48px;
+    background: rgba(8, 12, 18, 0.55);
+    padding: 3px 6px;
+    border-radius: 0;
+    border: 1px solid rgba(75, 93, 122, 0.5);
+    pointer-events: auto;
+  }
+
+  .mobile-gamepad .mp-controls-row {
+    pointer-events: none;
+  }
+
+  .mobile-gamepad .mp-dpad,
+  .mobile-gamepad .mp-actions {
+    pointer-events: auto;
+    opacity: 0.78;
+  }
+}
+
+.mp-util-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.mp-util-btn {
+  background: #151e2d;
+  color: #dbe7ff;
+  border: 2px solid #41526e;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.45);
+  font-family: var(--pixel-font);
+  font-size: 11px;
+  padding: 5px 9px;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: none;
+  white-space: nowrap;
+}
+
+.mp-util-btn.active {
+  background: #23334b;
+  border-color: #ffd66b;
+  color: #ffd66b;
+}
+
+.mp-util-btn.on {
+  border-color: #fde047;
+  color: #fde047;
+}
+
+.mp-controls-row {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 0;
+}
+
+/* 좌측 D-Pad (슬라이드 지원) */
+.mp-dpad {
+  position: relative;
+  width: min(40vw, 166px);
+  height: min(40vw, 166px);
+  max-height: 186px;
+  max-width: 186px;
+  flex-shrink: 0;
+  background: rgba(12, 18, 29, 0.75);
+  border: 2px solid #35465e;
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.55);
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-rows: 1fr 1fr 1fr;
+  gap: 3px;
+  padding: 6px;
+  touch-action: none;
+}
+
+.mp-dpad-key {
+  background: #1b2638;
+  border: 2px solid #4b5f7d;
+  color: #b8c8e2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  line-height: 1;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.mp-dpad-key.active {
+  background: #2c4160;
+  border-color: #ffd66b;
+  color: #ffd66b;
+  transform: translateY(1px);
+  box-shadow: 0 0 10px rgba(255, 214, 107, 0.45);
+}
+
+.mp-dpad-center {
+  background: #0f1623;
+  border: 2px solid #2b384e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  color: #5b6d88;
+  pointer-events: none;
+}
+
+/* 우측 액션 버튼 클러스터 */
+.mp-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(46px, 58px));
+  grid-template-rows: repeat(2, minmax(52px, 68px));
+  gap: 7px;
+  flex-shrink: 0;
+  touch-action: none;
+}
+
+.mp-btn {
+  background: #182233;
+  color: #e6ecf5;
+  border: 2px solid #4e6282;
+  box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.5);
+  font-family: var(--pixel-font);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.mp-btn small {
+  font-size: 9px;
+  font-weight: 400;
+  opacity: 0.85;
+}
+
+.mp-btn.dig {
+  grid-column: 2 / 4;
+  grid-row: 2;
+  background: #3d2410;
+  border-color: #ff8c32;
+  color: #ffd66b;
+  font-size: 14px;
+}
+
+.mp-btn.dig.active {
+  background: #ff8c32;
+  color: #140c06;
+  box-shadow: 0 0 14px rgba(255, 140, 50, 0.7);
+  transform: translateY(2px);
+}
+
+.mp-btn.jump {
+  grid-column: 3;
+  grid-row: 1;
+  background: #143326;
+  border-color: #4ade80;
+  color: #bbf7d0;
+}
+
+.mp-btn.jump.active {
+  background: #4ade80;
+  color: #062116;
+  box-shadow: 0 0 12px rgba(74, 222, 128, 0.65);
+  transform: translateY(2px);
+}
+
+.mp-btn.res {
+  grid-column: 1;
+  grid-row: 2;
+  background: #102a3d;
+  border-color: #38bdf8;
+  color: #bae6fd;
+}
+
+.mp-btn.res.cooldown {
+  opacity: 0.55;
+  border-color: #475569;
+  color: #94a3b8;
+}
+
+.mp-btn.res.active {
+  background: #38bdf8;
+  color: #082032;
+  transform: translateY(2px);
+}
+
+.mp-btn.use {
+  grid-column: 2;
+  grid-row: 1;
+  background: #361926;
+  border-color: #ff456a;
+  color: #fecdd3;
+}
+
+.mp-btn.use.active {
+  background: #ff456a;
+  color: #21070d;
+  transform: translateY(2px);
+}
+
+.mp-btn.interact {
+  grid-column: 1;
+  grid-row: 1;
+  background: #222633;
+  border-color: #64748b;
+  color: #cbd5e1;
+}
+
+.mp-btn.interact.ready {
+  background: #423310;
+  border-color: #ffd66b;
+  color: #ffd66b;
+  box-shadow: 0 0 12px rgba(255, 214, 107, 0.55);
+}
+
+.mp-btn.interact.active {
+  background: #ffd66b;
+  color: #1f1604;
+  transform: translateY(2px);
 }
 
 /* 개발자 디버그 패널 (F3, import.meta.env.DEV 전용) */

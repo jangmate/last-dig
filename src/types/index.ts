@@ -466,6 +466,7 @@ export interface GameSettings {
   muted: boolean;
   reduceFlash: boolean;
   reduceShake: boolean;
+  touchControls: 'auto' | 'on' | 'off';
 }
 
 /** LocalStorage 저장 데이터 */

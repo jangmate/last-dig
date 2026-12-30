@@ -11,6 +11,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   muted: false,
   reduceFlash: false,
   reduceShake: false,
+  touchControls: 'auto',
 };
 
 function createDefaultSave(): SaveData {

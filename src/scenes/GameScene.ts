@@ -51,6 +51,7 @@ import {
 import { PIXEL_FONT } from '../config';
 import { DebugPanel } from '../ui/DebugPanel';
 import type { GambleOptionId } from '../ui/GambleModal';
+import { MobileGamepad } from '../ui/MobileGamepad';
 import { eventBus } from '../utils/eventBus';
 import { SeededRandom, createRandomSeed } from '../utils/prng';
 import { ChunkManager } from '../world/ChunkManager';
@@ -110,6 +111,7 @@ export class GameScene extends Phaser.Scene {
   private timerSys!: TimerSystem;
   private audio!: AudioSystem;
   private debugPanel: DebugPanel | null = null;
+  private mobileGamepad: MobileGamepad | null = null;
 
   private uiScene!: UIScene;
   private cutsceneScene!: CutsceneScene;
@@ -221,7 +223,9 @@ export class GameScene extends Phaser.Scene {
       onRestart: () => this.restartGame(),
       onTitle: () => this.goTitle(),
       onSettingsChanged: () => {
-        this.audio.updateSettings(saveSystem.getSettings());
+        const s = saveSystem.getSettings();
+        this.audio.updateSettings(s);
+        this.mobileGamepad?.setSetting(s.touchControls);
         eventBus.emit('settings:changed', undefined);
       },
       onCloseInventory: () => this.toggleInventory(false),
@@ -318,11 +322,40 @@ export class GameScene extends Phaser.Scene {
     // 개발자 디버그 패널 (DEV 전용)
     this.setupDebugPanel();
 
+    // 모바일/터치 가상 게임패드
+    this.mobileGamepad = new MobileGamepad(
+      saveSystem.getSettings().touchControls,
+      (action) => {
+        this.audio.unlock();
+        if (action === 'slotPrev') {
+          this.playerState.selectedSlot = (this.playerState.selectedSlot + 4) % 5;
+          this.audio.playUiClick();
+          return;
+        }
+        if (action === 'slotNext') {
+          this.playerState.selectedSlot = (this.playerState.selectedSlot + 1) % 5;
+          this.audio.playUiClick();
+          return;
+        }
+        this.pendingActions.add(action);
+      },
+      () => {
+        // 모바일 패드 활성/비활성 전환 시 Phaser 캔버스 비율 즉시 재계산
+        requestAnimationFrame(() => {
+          this.scale.refresh();
+        });
+      }
+    );
+    this.mobileGamepad.setGameplayVisible(true);
+
     // 시작 안내 알림
     this.time.delayedCall(250, () => {
+      const touchHint = this.mobileGamepad?.isActive()
+        ? '패드 이동 · ⛏ 채굴 꾹 누르기 · ▲ 점프'
+        : '마우스 좌클릭: 채굴 · Q: 공명 탐지 · Space: 점프';
       eventBus.emit('toast:show', {
         text: '지하 1,000m까지 굴착하라!',
-        subText: '마우스 좌클릭: 채굴 · Q: 공명 탐지 · Space: 점프',
+        subText: touchHint,
         color: '#ffd66b',
         duration: 4.0,
       });
@@ -746,6 +779,8 @@ export class GameScene extends Phaser.Scene {
     }
     this.debugPanel?.destroy();
     this.debugPanel = null;
+    this.mobileGamepad?.destroy();
+    this.mobileGamepad = null;
     this.bg?.destroy();
     this.terrain?.destroy();
     this.particles?.destroy();
@@ -1032,13 +1067,13 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  /** 퀵슬롯 아이템 사용 (RMB) */
-  private useSelectedItem(pointer: Phaser.Input.Pointer): void {
+  /** 퀵슬롯 아이템 사용 (PC 우클릭 / 모바일 사용 버튼 공용) */
+  private useSelectedItem(target: { worldX: number; worldY: number }): void {
     const used = consumeQuickSlot(this.playerState, this.playerState.selectedSlot);
     if (!used) return;
 
-    const ptx = Math.floor(pointer.worldX / TILE_SIZE);
-    const pty = Math.floor(pointer.worldY / TILE_SIZE);
+    const ptx = Math.floor(target.worldX / TILE_SIZE);
+    const pty = Math.floor(target.worldY / TILE_SIZE);
 
     switch (used) {
       case 'medkit':
@@ -1319,6 +1354,40 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  /** 모바일 패드 방향 기반 스마트 채굴/사용 타겟 좌표 계산 */
+  private getSmartPadAimTarget(): { worldX: number; worldY: number } {
+    const pad = this.mobileGamepad?.state;
+    const dx = ((pad?.right || this.keys.d.isDown || this.keys.right.isDown) ? 1 : 0) -
+      ((pad?.left || this.keys.a.isDown || this.keys.left.isDown) ? 1 : 0);
+    const dy = ((pad?.down || this.keys.s.isDown || this.keys.down.isDown) ? 1 : 0) -
+      ((pad?.up || this.keys.w.isDown || this.keys.up.isDown) ? 1 : 0);
+
+    const px = this.player.x;
+    const py = this.player.y;
+
+    if (dy > 0) {
+      return { worldX: px + dx * 28, worldY: py + 32 };
+    }
+    if (dy < 0) {
+      return { worldX: px + dx * 28, worldY: py - 34 };
+    }
+    if (dx !== 0) {
+      const sideX = px + dx * 30;
+      if (this.world.isSolid(Math.floor(sideX / TILE_SIZE), Math.floor((py + 2) / TILE_SIZE))) {
+        return { worldX: sideX, worldY: py + 2 };
+      }
+      if (this.world.isSolid(Math.floor(sideX / TILE_SIZE), Math.floor((py + 32) / TILE_SIZE))) {
+        return { worldX: sideX, worldY: py + 32 };
+      }
+      return { worldX: px, worldY: py + 32 };
+    }
+    // 방향키 중립: 발밑에 블록이 있으면 발밑, 아니면 바라보는 방향 앞
+    if (this.world.isSolid(Math.floor(px / TILE_SIZE), Math.floor((py + 32) / TILE_SIZE))) {
+      return { worldX: px, worldY: py + 32 };
+    }
+    return { worldX: px + this.player.facing * 30, worldY: py + 2 };
+  }
+
   update(_t: number, delta: number): void {
     const dt = Math.min(0.05, delta / 1000);
     const consume = (act: string) => {
@@ -1362,6 +1431,17 @@ export class GameScene extends Phaser.Scene {
 
     this.debugPanel?.update(dt);
 
+    // 모달/일시정지/종료 상태에서는 모바일 패드를 숨겨 UI 가림 방지
+    const uiBlocking =
+      this.paused ||
+      this.inventoryOpen ||
+      this.perkModalOpen ||
+      this.gambleModalOpen ||
+      this.ended ||
+      this.dying ||
+      this.impacting;
+    this.mobileGamepad?.setGameplayVisible(!uiBlocking);
+
     // 특전/도박 모달 열림 시 1/2/3 단축키를 모달에 우선 전달
     if (this.perkModalOpen) {
       if (consume('slot0')) this.uiScene.selectPerkIndex(0);
@@ -1404,6 +1484,9 @@ export class GameScene extends Phaser.Scene {
     }
     if (consume('e')) {
       this.handleInteract();
+    }
+    if (consume('useItem')) {
+      this.useSelectedItem(this.getSmartPadAimTarget());
     }
     if (consume('q')) {
       if (this.playerState.resonanceCooldown <= 0) {
@@ -1506,14 +1589,15 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // 4. 플레이어 물리 & 이동
+    // 4. 플레이어 물리 & 이동 (키보드 + 모바일 패드 병합)
+    const pad = this.mobileGamepad?.state;
     const moveRes = this.physicsSys.update(dt, this.player, this.playerState, {
-      left: this.keys.a.isDown || this.keys.left.isDown,
-      right: this.keys.d.isDown || this.keys.right.isDown,
-      up: this.keys.w.isDown || this.keys.up.isDown,
-      down: this.keys.s.isDown || this.keys.down.isDown,
+      left: this.keys.a.isDown || this.keys.left.isDown || !!pad?.left,
+      right: this.keys.d.isDown || this.keys.right.isDown || !!pad?.right,
+      up: this.keys.w.isDown || this.keys.up.isDown || !!pad?.up,
+      down: this.keys.s.isDown || this.keys.down.isDown || !!pad?.down,
       jumpPressed: consume('jump'),
-      jumpHeld: this.keys.space.isDown,
+      jumpHeld: this.keys.space.isDown || !!pad?.jumpHeld,
     });
     if (moveRes.didJump) this.audio.playJump();
     if (moveRes.didLand) {
@@ -1594,16 +1678,38 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // 5. 채굴 시스템 업데이트
+    // 5. 채굴 시스템 업데이트 (모바일 패드 채굴 버튼 우선 + 캔버스 직접 터치/클릭 지원)
     const pointer = this.input.activePointer;
-    const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+    const padDigging = !!this.mobileGamepad?.state.dig;
+    const pointerOnQuickSlot = pointer.y > GAME_HEIGHT - 68;
+    let aimX = 0;
+    let aimY = 0;
+    let miningHeld = false;
+
+    if (padDigging) {
+      const smart = this.getSmartPadAimTarget();
+      aimX = smart.worldX;
+      aimY = smart.worldY;
+      miningHeld = true;
+    } else if (this.mobileGamepad?.isActive() && !pointer.isDown) {
+      const smart = this.getSmartPadAimTarget();
+      aimX = smart.worldX;
+      aimY = smart.worldY;
+      miningHeld = false;
+    } else {
+      const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+      aimX = worldPoint.x;
+      aimY = worldPoint.y;
+      miningHeld = pointer.leftButtonDown() && !pointerOnQuickSlot;
+    }
+
     const mineRes = this.miningSys.update(
       dt,
       this.player.x,
       this.player.y,
-      worldPoint.x,
-      worldPoint.y,
-      pointer.leftButtonDown(),
+      aimX,
+      aimY,
+      miningHeld,
       this.playerState,
       (res) => this.onBlockBroken(res)
     );
@@ -1638,6 +1744,17 @@ export class GameScene extends Phaser.Scene {
         this.nearestAltar = v.altar;
       }
     }
+
+    this.mobileGamepad?.updateHudState({
+      resonanceCd: this.playerState.resonanceCooldown,
+      canInteract: !!(
+        (this.nearestAltar && !this.nearestAltar.used) ||
+        (this.nearestInteractable &&
+          (this.nearestInteractable.ruin.isFacility ||
+            !this.nearestInteractable.ruin.pedestalCollected))
+      ),
+      lightOn: this.playerState.lightEnabled,
+    });
 
     // 7. 던져진 조명탄 업데이트
     for (let i = this.world.activeFlares.length - 1; i >= 0; i--) {
