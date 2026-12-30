@@ -1,0 +1,20 @@
+{
+  "name": "last-dig",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "LAST DIG (최후의 굴착) - 2D Pixel Art Mining Survival Roguelite",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "phaser": "^3.88.2",
+    "simplex-noise": "^4.0.3"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3",
+    "vite": "^6.2.0"
+  }
+}

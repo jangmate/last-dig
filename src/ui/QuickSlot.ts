@@ -1,0 +1,99 @@
+import { GAME_HEIGHT, GAME_WIDTH, PIXEL_FONT } from '../config';
+import { ITEM_DEFS } from '../data/items';
+import type { PlayerState } from '../types';
+
+// 하단 중앙 5칸 아이템 퀵슬롯 HUD
+
+export class QuickSlotHUD {
+  readonly container: Phaser.GameObjects.Container;
+  private framesGfx: Phaser.GameObjects.Graphics;
+  private icons: (Phaser.GameObjects.Image | null)[] = [null, null, null, null, null];
+  private counts: Phaser.GameObjects.Text[] = [];
+  private nameLabel: Phaser.GameObjects.Text;
+  private readonly startX: number;
+  private readonly startY = GAME_HEIGHT - 54;
+  private readonly slotSize = 44;
+  private readonly gap = 6;
+
+  constructor(scene: Phaser.Scene, onSelect?: (idx: number) => void) {
+    const totalW = this.slotSize * 5 + this.gap * 4;
+    this.startX = Math.floor((GAME_WIDTH - totalW) / 2);
+
+    this.framesGfx = scene.add.graphics();
+    const children: Phaser.GameObjects.GameObject[] = [this.framesGfx];
+
+    for (let i = 0; i < 5; i++) {
+      const sx = this.startX + i * (this.slotSize + this.gap);
+      const keyLbl = scene.add.text(sx + 4, this.startY + 3, `${i + 1}`, {
+        fontFamily: PIXEL_FONT,
+        fontSize: '9px',
+        color: '#94a3b8',
+      });
+      const cntLbl = scene.add
+        .text(sx + this.slotSize - 4, this.startY + this.slotSize - 4, '', {
+          fontFamily: PIXEL_FONT,
+          fontSize: '10px',
+          color: '#ffffff',
+        })
+        .setOrigin(1, 1);
+      const hit = scene.add
+        .zone(sx + this.slotSize / 2, this.startY + this.slotSize / 2, this.slotSize, this.slotSize)
+        .setInteractive({ useHandCursor: true });
+      hit.on('pointerdown', () => onSelect?.(i));
+
+      const icon = scene.add
+        .image(sx + this.slotSize / 2, this.startY + this.slotSize / 2, 'ui_coin')
+        .setScale(1.15)
+        .setVisible(false);
+
+      this.icons[i] = icon;
+      this.counts.push(cntLbl);
+      children.push(icon, keyLbl, cntLbl, hit);
+    }
+
+    this.nameLabel = scene.add
+      .text(GAME_WIDTH / 2, this.startY - 12, '', {
+        fontFamily: PIXEL_FONT,
+        fontSize: '10px',
+        color: '#e2e8f0',
+      })
+      .setOrigin(0.5);
+    children.push(this.nameLabel);
+
+    this.container = scene.add.container(0, 0, children);
+  }
+
+  update(state: PlayerState): void {
+    const g = this.framesGfx;
+    g.clear();
+
+    for (let i = 0; i < 5; i++) {
+      const sx = this.startX + i * (this.slotSize + this.gap);
+      const selected = state.selectedSlot === i;
+      g.fillStyle(selected ? 0x1e2b40 : 0x0c111a, 0.9);
+      g.fillRect(sx, this.startY, this.slotSize, this.slotSize);
+      g.lineStyle(selected ? 3 : 2, selected ? 0xffd66b : 0x3b4961);
+      g.strokeRect(sx, this.startY, this.slotSize, this.slotSize);
+
+      const entry = state.quickSlots[i];
+      const icon = this.icons[i]!;
+      const cnt = this.counts[i];
+      if (entry && entry.count > 0) {
+        const def = ITEM_DEFS[entry.itemId];
+        icon.setTexture(def.iconKey).setVisible(true);
+        cnt.setText(`${entry.count}`);
+      } else {
+        icon.setVisible(false);
+        cnt.setText('');
+      }
+    }
+
+    const sel = state.quickSlots[state.selectedSlot];
+    if (sel) {
+      const def = ITEM_DEFS[sel.itemId];
+      this.nameLabel.setText(`[우클릭] ${def.name} · ${def.consumableEffect ?? def.description}`);
+    } else {
+      this.nameLabel.setText('');
+    }
+  }
+}
