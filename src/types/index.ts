@@ -129,6 +129,7 @@ export type ItemId =
   | 'crust_heart'
   | 'lucky_coin'
   | 'crack_lens'
+  | 'overheat_core'
   // 핵심 유물 & 히든
   | 'sun_shard'
   | 'moon_shard'

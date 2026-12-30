@@ -519,6 +519,17 @@ export const ITEM_DEFS: Record<ItemId, ItemDef> = {
     maxStack: 1,
     iconKey: 'item_crack_lens',
   },
+  overheat_core: {
+    id: 'overheat_core',
+    name: '과열 코어',
+    description: '연속 굴착 콤보 및 DIG FEVER 개방 (10콤보 시 채굴 속도 +35%)',
+    category: 'special',
+    rarity: 'epic',
+    goldValue: 160,
+    stackable: false,
+    maxStack: 1,
+    iconKey: 'item_overheat_core',
+  },
 
   // === 핵심 유물 & 히든 코어 ===
   sun_shard: {

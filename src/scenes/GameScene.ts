@@ -525,7 +525,8 @@ export class GameScene extends Phaser.Scene {
 
   private openPerkSelection(depth: number): void {
     if (this.perkModalOpen || this.gambleModalOpen || this.ended) return;
-    const choices = rollPerkChoices(this.rng, this.playerState.perks, 3);
+    const hasOverheatCore = this.playerState.equippedGear.includes('overheat_core');
+    const choices = rollPerkChoices(this.rng, this.playerState.perks, 3, hasOverheatCore);
     if (choices.length === 0) return;
     this.perkModalOpen = true;
     this.audio.stopAmbience();
@@ -782,19 +783,25 @@ export class GameScene extends Phaser.Scene {
     const goldGain = Math.round(def.goldValue * (midas ? 1.8 : 1.0));
     this.playerState.gold += goldGain;
 
-    // 연속 굴착 콤보 & 피버 갱신
-    this.playerState.comboCount += 1;
-    this.playerState.comboTimer = 2.2;
-    const feverThreshold = this.playerState.perks.includes('combo_frenzy') ? 7 : 10;
-    if (!this.playerState.feverActive && this.playerState.comboCount >= feverThreshold) {
-      this.playerState.feverActive = true;
-      this.audio.playPerkSelect();
-      eventBus.emit('toast:show', {
-        text: '★ DIG FEVER 발동! ★',
-        subText: '채굴 속도 대폭 상승! 멈추지 말고 파 내려가라!',
-        color: '#ffd66b',
-        duration: 2.2,
-      });
+    // 연속 굴착 콤보 & 피버 갱신 (과열 코어 획득 후에만 해금 — 초반 암울한 분위기 유지)
+    if (this.playerState.equippedGear.includes('overheat_core')) {
+      this.playerState.comboCount += 1;
+      this.playerState.comboTimer = 2.2;
+      const feverThreshold = this.playerState.perks.includes('combo_frenzy') ? 7 : 10;
+      if (!this.playerState.feverActive && this.playerState.comboCount >= feverThreshold) {
+        this.playerState.feverActive = true;
+        this.audio.playPerkSelect();
+        eventBus.emit('toast:show', {
+          text: '★ DIG FEVER 발동! ★',
+          subText: '채굴 속도 대폭 상승! 멈추지 말고 파 내려가라!',
+          color: '#ffd66b',
+          duration: 2.2,
+        });
+      }
+    } else {
+      this.playerState.comboCount = 0;
+      this.playerState.comboTimer = 0;
+      this.playerState.feverActive = false;
     }
 
     // 폭약 수확자 특전: 18개마다 다이너마이트 +1

@@ -42,6 +42,7 @@ const BURIED_LOOT_TABLE: WeightedLoot[] = [
   { id: 'ancient_battery', weight: 4, minDepth: 400, maxDepth: 900 },
   { id: 'lucky_coin', weight: 5, minDepth: 80, maxDepth: 650 },
   { id: 'crack_lens', weight: 4, minDepth: 200, maxDepth: 800 },
+  { id: 'overheat_core', weight: 6, minDepth: 110, maxDepth: 850 },
   { id: 'golden_mole', weight: 4, minDepth: 160, maxDepth: 920 },
   { id: 'crust_heart', weight: 3, minDepth: 520, maxDepth: 960 },
   // 소비 아이템
@@ -126,6 +127,7 @@ export function generateOresAndLoot(world: WorldState, rng: SeededRandom): void 
     { tx: Math.floor(WORLD_WIDTH / 2) + rng.int(2, 5), depth: 16, itemId: 'iron_pickaxe' },
     { tx: Math.floor(WORLD_WIDTH / 2) + rng.int(-6, 6), depth: 48, itemId: 'old_sneakers' },
     { tx: rng.int(12, WORLD_WIDTH - 12), depth: 135, itemId: 'pro_miner_hat' },
+    { tx: rng.int(12, WORLD_WIDTH - 12), depth: 155, itemId: 'overheat_core' },
     { tx: rng.int(12, WORLD_WIDTH - 12), depth: 175, itemId: 'steel_pickaxe' },
     { tx: rng.int(12, WORLD_WIDTH - 12), depth: 310, itemId: 'explorer_headlamp' },
     { tx: rng.int(12, WORLD_WIDTH - 12), depth: 360, itemId: 'gold_pickaxe' },

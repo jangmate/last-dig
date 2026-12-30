@@ -102,6 +102,7 @@ export class DebugPanel {
     addBtn(gItem, '다이너마이트+5', () => this.actions.giveItem('dynamite', 5));
     addBtn(gItem, '고대의 시계+1', () => this.actions.giveItem('ancient_clock', 1));
     addBtn(gItem, '시간정지+1', () => this.actions.giveItem('time_freeze', 1));
+    addBtn(gItem, '과열 코어+1', () => this.actions.giveItem('overheat_core', 1));
     addBtn(gItem, '유물+코어 올클', () => this.actions.giveAllRelics());
 
     const gMode = makeSec('토글 / 월드');

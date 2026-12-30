@@ -205,6 +205,20 @@ function drawItemIcon(ctx: CanvasRenderingContext2D, id: ItemId): void {
     }
 
     default: {
+      if (id === 'overheat_core') {
+        // 불꽃처럼 과열된 고대 기계 코어
+        px(ctx, 2, 2, 8, 8, '#3b1510');
+        px(ctx, 3, 1, 6, 10, '#7c2d12');
+        px(ctx, 1, 3, 10, 6, '#7c2d12');
+        px(ctx, 3, 3, 6, 6, '#ff5a26');
+        px(ctx, 4, 4, 4, 4, '#ffb347');
+        px(ctx, 5, 5, 2, 2, '#fff8c4');
+        px(ctx, 2, 5, 1, 2, '#ffd66b');
+        px(ctx, 9, 5, 1, 2, '#ffd66b');
+        px(ctx, 5, 2, 2, 1, '#ffd66b');
+        px(ctx, 5, 9, 2, 1, '#ffd66b');
+        break;
+      }
       // 탐험/특수 장비
       px(ctx, 2, 2, 8, 8, '#1e293b');
       px(ctx, 3, 3, 6, 6, rColor);

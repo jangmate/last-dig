@@ -321,9 +321,10 @@ export class UIScene extends Phaser.Scene {
       this.buffText.setText('');
     }
 
-    // 연속 굴착 COMBO / DIG FEVER 배지
+    // 연속 굴착 COMBO / DIG FEVER 배지 (과열 코어 보유 시에만 표시)
+    const hasOverheatCore = player.equippedGear.includes('overheat_core');
     this.comboGfx.clear();
-    if (player.comboCount >= 2 && player.comboTimer > 0) {
+    if (hasOverheatCore && player.comboCount >= 2 && player.comboTimer > 0) {
       const fever = player.feverActive;
       const ratio = Math.max(0, Math.min(1, player.comboTimer / 2.2));
       const pulse = 0.75 + 0.25 * Math.sin(nowSec * 12);
@@ -347,7 +348,7 @@ export class UIScene extends Phaser.Scene {
 
     // 마지막 60초 / 10초 붉은 비네팅
     this.vignetteGfx.clear();
-    if (player.feverActive && remaining > 60) {
+    if (hasOverheatCore && player.feverActive && remaining > 60) {
       const fp = 0.14 + 0.08 * Math.sin(nowSec * 10);
       this.vignetteGfx.lineStyle(12, 0xffd66b, fp);
       this.vignetteGfx.strokeRect(0, 0, GAME_WIDTH, GAME_HEIGHT);

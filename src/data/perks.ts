@@ -11,7 +11,7 @@ export const PERK_DEFS: Record<PerkId, PerkDef> = {
     name: '과열된 곡괭이',
     category: 'mining',
     categoryLabel: '굴착',
-    description: '7콤보부터 피버 발동 · 피버 채굴 속도 +55%',
+    description: '과열 코어 강화 · 7콤보부터 피버, 채굴 속도 +55%',
     color: '#ff8c32',
   },
   chain_miner: {
@@ -106,9 +106,16 @@ export const PERK_DEFS: Record<PerkId, PerkDef> = {
 
 export const ALL_PERK_IDS = Object.keys(PERK_DEFS) as PerkId[];
 
-/** 미보유 특전 중 3장을 무작위로 추첨 */
-export function rollPerkChoices(rng: SeededRandom, owned: PerkId[], count = 3): PerkDef[] {
-  const pool = ALL_PERK_IDS.filter((id) => !owned.includes(id));
+/** 미보유 특전 중 3장을 무작위로 추첨 (과열 코어 미보유 시 과열된 곡괭이 제외) */
+export function rollPerkChoices(
+  rng: SeededRandom,
+  owned: PerkId[],
+  count = 3,
+  hasOverheatCore = false
+): PerkDef[] {
+  const pool = ALL_PERK_IDS.filter(
+    (id) => !owned.includes(id) && (id !== 'combo_frenzy' || hasOverheatCore)
+  );
   const picked: PerkDef[] = [];
   const copy = [...pool];
   while (picked.length < count && copy.length > 0) {

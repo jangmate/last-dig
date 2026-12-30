@@ -161,12 +161,15 @@ export class MiningSystem {
     }
 
     const def = BLOCK_DEFS[blockId];
+    const hasOverheatCore = state.equippedGear.includes('overheat_core');
     const hasComboFrenzy = state.perks.includes('combo_frenzy');
-    const comboMult = state.feverActive
-      ? hasComboFrenzy
-        ? 1.55
-        : 1.35
-      : 1 + Math.min(0.25, state.comboCount * 0.025);
+    const comboMult = hasOverheatCore
+      ? state.feverActive
+        ? hasComboFrenzy
+          ? 1.55
+          : 1.35
+        : 1 + Math.min(0.25, state.comboCount * 0.025)
+      : 1.0;
     const adrenalineMult =
       state.perks.includes('adrenaline_rush') && state.hp / Math.max(1, state.maxHp) <= 0.4
         ? 1.9
@@ -201,13 +204,14 @@ export class MiningSystem {
     }
 
     if (this.progress >= needed) {
-      const broken = this.breakTile(this.targetTx, this.targetTy, onBlockBroken, state.comboCount);
+      const effectiveCombo = hasOverheatCore ? state.comboCount : 0;
+      const broken = this.breakTile(this.targetTx, this.targetTy, onBlockBroken, effectiveCombo);
       // 고대 드릴(3×3 범위 채굴)
       if (broken && pick.aoeRadius > 0) {
         for (let dy = -pick.aoeRadius; dy <= pick.aoeRadius; dy++) {
           for (let dx = -pick.aoeRadius; dx <= pick.aoeRadius; dx++) {
             if (dx === 0 && dy === 0) continue;
-            this.breakTile(this.targetTx + dx, this.targetTy + dy, onBlockBroken, state.comboCount);
+            this.breakTile(this.targetTx + dx, this.targetTy + dy, onBlockBroken, effectiveCombo);
           }
         }
       }
