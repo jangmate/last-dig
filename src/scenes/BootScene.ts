@@ -1,4 +1,4 @@
-import { GAME_HEIGHT, GAME_WIDTH, PIXEL_FONT } from '../config';
+import { PIXEL_FONT } from '../config';
 
 // 부트 씬: 폰트/최소 초기화 후 PreloadScene 진입
 export class BootScene extends Phaser.Scene {
@@ -9,7 +9,7 @@ export class BootScene extends Phaser.Scene {
   create(): void {
     this.cameras.main.setBackgroundColor('#080a0f');
     this.add
-      .text(GAME_WIDTH / 2, GAME_HEIGHT / 2, '초기화 중...', {
+      .text(this.scale.width / 2, this.scale.height / 2, '초기화 중...', {
         fontFamily: PIXEL_FONT,
         fontSize: '14px',
         color: '#94a3b8',

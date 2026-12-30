@@ -1,12 +1,15 @@
-import { GAME_HEIGHT, GAME_WIDTH, PIXEL_FONT } from '../config';
+import { PIXEL_FONT } from '../config';
 
-// 10:00 발사 인트로 컷신 — 실제 움직이는 픽셀아트 애니메이션
+// 10:00 발사 인트로 컷신 — 실제 움직이는 픽셀아트 애니메이션 (모바일 세로/가로 반응형)
 // 가상의 발사 시설, 상승하는 미사일과 화염, 재난 방송, 곡괭이를 집어 드는 주인공
 
 export class LaunchCutscene {
+  private scene: Phaser.Scene;
   private container: Phaser.GameObjects.Container;
   private gfx: Phaser.GameObjects.Graphics;
+  private subHeader: Phaser.GameObjects.Text;
   private msgText: Phaser.GameObjects.Text;
+  private skipHint: Phaser.GameObjects.Text;
   private elapsed = 0;
   private readonly duration = 9.0;
   private lastMsgIdx = -1;
@@ -21,9 +24,10 @@ export class LaunchCutscene {
   ];
 
   constructor(scene: Phaser.Scene) {
+    this.scene = scene;
     this.gfx = scene.add.graphics();
     this.msgText = scene.add
-      .text(GAME_WIDTH / 2, GAME_HEIGHT - 86, '', {
+      .text(0, 0, '', {
         fontFamily: PIXEL_FONT,
         fontSize: '18px',
         color: '#fff4d6',
@@ -31,16 +35,16 @@ export class LaunchCutscene {
       })
       .setOrigin(0.5);
 
-    const subHeader = scene.add
-      .text(44, GAME_HEIGHT - 122, '● 긴급 재난 방송 [NBS-1]', {
+    this.subHeader = scene.add
+      .text(0, 0, '● 긴급 재난 방송 [NBS-1]', {
         fontFamily: PIXEL_FONT,
         fontSize: '12px',
         color: '#ff456a',
       })
       .setOrigin(0, 0.5);
 
-    const skipHint = scene.add
-      .text(GAME_WIDTH - 24, 24, '[ENTER / ESC] 건너뛰기', {
+    this.skipHint = scene.add
+      .text(0, 0, '[터치 / ENTER] 건너뛰기', {
         fontFamily: PIXEL_FONT,
         fontSize: '12px',
         color: '#cbd5e1',
@@ -49,59 +53,87 @@ export class LaunchCutscene {
       })
       .setOrigin(1, 0);
 
-    this.container = scene.add.container(0, 0, [this.gfx, subHeader, this.msgText, skipHint]);
+    this.container = scene.add.container(0, 0, [this.gfx, this.subHeader, this.msgText, this.skipHint]);
+    this.layout();
+  }
+
+  layout(): void {
+    const vw = this.scene.scale.width;
+    const vh = this.scene.scale.height;
+    const isPortrait = vw < 720;
+    const panelH = isPortrait ? 168 : 146;
+    const panelY = vh - panelH;
+
+    this.subHeader.setPosition(isPortrait ? 28 : 44, panelY + 24);
+    this.msgText
+      .setPosition(vw / 2, panelY + (isPortrait ? 92 : 68))
+      .setFontSize(isPortrait ? 15 : 18)
+      .setWordWrapWidth(vw - 64, true);
+    this.skipHint.setPosition(vw - 18, 22);
   }
 
   update(dt: number): boolean {
     this.elapsed += dt;
     const t = this.elapsed;
     const g = this.gfx;
+    const vw = this.scene.scale.width;
+    const vh = this.scene.scale.height;
+    const isPortrait = vw < 720;
+    const topBarH = 56;
+    const panelH = isPortrait ? 168 : 146;
+    const panelY = vh - panelH;
+    const groundY = panelY - 40;
+    const skyH = Math.max(120, groundY - topBarH);
     g.clear();
 
-    // 레터박스 배경
+    // 배경
     g.fillStyle(0x0b101b);
-    g.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+    g.fillRect(0, 0, vw, vh);
 
-    // 붉은 새벽/해 질 녘 하늘
+    // 붉은 새벽/해 질 녘 하늘 (동적 높이 밴드)
     const skyCols = [0x141a2b, 0x241d30, 0x45222a, 0x7a342a, 0xaa4f2e];
+    const bandH = Math.ceil((groundY - topBarH) / skyCols.length);
     skyCols.forEach((c, i) => {
       g.fillStyle(c);
-      g.fillRect(0, 56 + i * 56, GAME_WIDTH, 58);
+      g.fillRect(0, topBarH + i * bandH, vw, bandH + 2);
     });
 
     // 별
     g.fillStyle(0xfff4d6, 0.6);
-    for (let i = 0; i < 24; i++) {
-      const sx = (i * 97 + 17) % GAME_WIDTH;
-      const sy = 64 + ((i * 43) % 120);
+    for (let i = 0; i < 28; i++) {
+      const sx = (i * 97 + 17) % vw;
+      const sy = topBarH + 8 + ((i * 43) % Math.max(80, Math.round(skyH * 0.55)));
       g.fillRect(sx, sy, 2, 2);
     }
 
     // 원경 산맥 & 가상의 발사 기지 실루엣
     g.fillStyle(0x16141e);
-    g.fillRect(0, 320, GAME_WIDTH, 90);
-    g.fillRect(140, 270, 180, 55);
-    g.fillRect(620, 260, 220, 65);
+    g.fillRect(0, groundY - 34, vw, panelY - (groundY - 34));
+    g.fillRect(Math.round(vw * 0.08), groundY - 84, Math.round(vw * 0.24), 56);
+    g.fillRect(Math.round(vw * 0.65), groundY - 94, Math.round(vw * 0.26), 66);
+
     // 발사대 타워
-    const siloX = 430;
+    const siloX = Math.round(vw / 2);
+    const towerBaseY = groundY;
     g.fillStyle(0x1f2633);
-    g.fillRect(siloX - 65, 290, 130, 60);
-    g.fillRect(siloX - 48, 220, 12, 75);
-    g.fillRect(siloX + 36, 220, 12, 75);
+    g.fillRect(siloX - 65, towerBaseY - 64, 130, 64);
+    g.fillRect(siloX - 48, towerBaseY - 134, 12, 75);
+    g.fillRect(siloX + 36, towerBaseY - 134, 12, 75);
     g.fillStyle(0x334155);
-    g.fillRect(siloX - 48, 232, 96, 4);
-    g.fillRect(siloX - 48, 258, 96, 4);
+    g.fillRect(siloX - 48, towerBaseY - 122, 96, 4);
+    g.fillRect(siloX - 48, towerBaseY - 96, 96, 4);
 
     // 점멸 경고등
     if (Math.floor(t * 6) % 2 === 0) {
       g.fillStyle(0xff2e4c);
-      g.fillRect(siloX - 46, 214, 8, 8);
-      g.fillRect(siloX + 38, 214, 8, 8);
+      g.fillRect(siloX - 46, towerBaseY - 140, 8, 8);
+      g.fillRect(siloX + 38, towerBaseY - 140, 8, 8);
     }
 
     // 미사일 발사 & 상승
     const launchProgress = Math.max(0, t - 1.1);
-    const missileY = 290 - Math.pow(launchProgress, 1.85) * 42;
+    const ascentScale = isPortrait ? 62 : 42;
+    const missileY = towerBaseY - 64 - Math.pow(launchProgress, 1.85) * ascentScale;
     const shakeX = launchProgress > 0 && launchProgress < 2.2 ? (Math.random() - 0.5) * 4 : 0;
 
     // 화염/연기 파티클 생성
@@ -109,7 +141,7 @@ export class LaunchCutscene {
       for (let i = 0; i < 4; i++) {
         this.flames.push({
           x: siloX + (Math.random() - 0.5) * 14,
-          y: Math.min(325, missileY + 28),
+          y: Math.min(towerBaseY - 28, missileY + 28),
           vx: (Math.random() - 0.5) * 70,
           vy: 40 + Math.random() * 90,
           life: 0.7 + Math.random() * 0.6,
@@ -153,18 +185,20 @@ export class LaunchCutscene {
     }
 
     // 하단 긴급 방송 패널
+    const innerPad = isPortrait ? 18 : 28;
+    const innerH = isPortrait ? 114 : 84;
     g.fillStyle(0x090c14);
-    g.fillRect(0, GAME_HEIGHT - 146, GAME_WIDTH, 146);
+    g.fillRect(0, panelY, vw, panelH);
     g.fillStyle(0xff456a);
-    g.fillRect(0, GAME_HEIGHT - 146, GAME_WIDTH, 3);
+    g.fillRect(0, panelY, vw, 3);
     g.fillStyle(0x1f2937);
-    g.fillRect(28, GAME_HEIGHT - 134, GAME_WIDTH - 56, 84);
+    g.fillRect(innerPad, panelY + 12, vw - innerPad * 2, innerH);
     g.lineStyle(2, 0x475569);
-    g.strokeRect(28, GAME_HEIGHT - 134, GAME_WIDTH - 56, 84);
+    g.strokeRect(innerPad, panelY + 12, vw - innerPad * 2, innerH);
 
     // 상단 시네마틱 레터박스
     g.fillStyle(0x090c14);
-    g.fillRect(0, 0, GAME_WIDTH, 56);
+    g.fillRect(0, 0, vw, topBarH);
 
     // 메시지 전환
     const idx = Math.min(this.messages.length - 1, Math.floor((t / this.duration) * this.messages.length));

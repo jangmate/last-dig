@@ -1,6 +1,5 @@
 import Phaser from 'phaser';
 import './style.css';
-import { GAME_HEIGHT, GAME_WIDTH } from './config';
 import { BootScene } from './scenes/BootScene';
 import { CollectionScene } from './scenes/CollectionScene';
 import { CutsceneScene } from './scenes/CutsceneScene';
@@ -11,14 +10,17 @@ import { PreloadScene } from './scenes/PreloadScene';
 import { TitleScene } from './scenes/TitleScene';
 import { UIScene } from './scenes/UIScene';
 import { UpgradeScene } from './scenes/UpgradeScene';
+import { getTargetViewportSize } from './utils/viewport';
 
 // LAST DIG (최후의 굴착) Phaser 3 엔트리포인트
+
+const initialVp = getTargetViewportSize();
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
   parent: 'game-container',
-  width: GAME_WIDTH,
-  height: GAME_HEIGHT,
+  width: initialVp.w,
+  height: initialVp.h,
   backgroundColor: '#080a0f',
   pixelArt: true,
   roundPixels: true,

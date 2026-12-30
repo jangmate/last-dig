@@ -1,22 +1,26 @@
-import { GAME_HEIGHT, GAME_WIDTH, PIXEL_FONT, formatTime } from '../config';
+import { PIXEL_FONT, formatTime } from '../config';
 import { ENDING_DEFS } from '../data/endings';
 import { AudioSystem } from '../systems/AudioSystem';
 import { saveSystem } from '../systems/SaveSystem';
 import type { RunStats } from '../types';
+import { bindViewportResize, syncSceneViewport } from '../utils/viewport';
 
-// 5종 멀티 엔딩 연출 및 결과/통계/재시작 화면
+// 5종 멀티 엔딩 연출 및 결과/통계/재시작 화면 (모바일 세로/가로 반응형)
 
 export class EndingScene extends Phaser.Scene {
   private stats!: RunStats;
   private audio!: AudioSystem;
   private animGfx!: Phaser.GameObjects.Graphics;
+  private uiContainer: Phaser.GameObjects.Container | null = null;
   private timeAcc = 0;
+  private unbindResize: (() => void) | null = null;
 
   constructor() {
     super('EndingScene');
   }
 
   create(data: { stats: RunStats }): void {
+    syncSceneViewport(this);
     this.stats = data.stats;
     this.timeAcc = 0;
     this.audio = new AudioSystem(saveSystem.getSettings());
@@ -24,43 +28,76 @@ export class EndingScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(def.bgColor);
 
     this.animGfx = this.add.graphics().setDepth(1);
+    this.rebuildLayout();
+
+    this.unbindResize = bindViewportResize(this, () => this.rebuildLayout());
+
+    this.input.keyboard?.once('keydown-R', () => {
+      this.scene.start('GameScene');
+    });
+
+    this.events.once('shutdown', () => {
+      this.unbindResize?.();
+      this.unbindResize = null;
+      this.uiContainer?.destroy();
+      this.uiContainer = null;
+    });
+  }
+
+  private rebuildLayout(): void {
+    const vw = this.scale.width;
+    const vh = this.scale.height;
+    const isPortrait = vw < 720;
+    const def = ENDING_DEFS[this.stats.endingId];
+
+    this.uiContainer?.destroy();
+
+    const children: Phaser.GameObjects.GameObject[] = [];
 
     // 타이틀 헤더
-    this.add
-      .text(GAME_WIDTH / 2, 46, `${def.code} · ${def.title}`, {
-        fontFamily: PIXEL_FONT,
-        fontSize: '26px',
-        color: def.accentColor,
-      })
-      .setOrigin(0.5)
-      .setDepth(10);
-
-    this.add
-      .text(GAME_WIDTH / 2, 82, `"${def.quote}"`, {
-        fontFamily: PIXEL_FONT,
-        fontSize: '15px',
-        color: '#fff4d6',
-      })
-      .setOrigin(0.5)
-      .setDepth(10);
-
-    this.add
-      .text(GAME_WIDTH / 2, 106, def.description, {
-        fontFamily: PIXEL_FONT,
-        fontSize: '11px',
-        color: '#cbd5e1',
-      })
-      .setOrigin(0.5)
-      .setDepth(10);
+    const topY = isPortrait ? Math.max(54, Math.round(vh * 0.08)) : 46;
+    children.push(
+      this.add
+        .text(vw / 2, topY, `${def.code} · ${def.title}`, {
+          fontFamily: PIXEL_FONT,
+          fontSize: isPortrait ? '22px' : '26px',
+          color: def.accentColor,
+          align: 'center',
+          wordWrap: { width: vw - 36, useAdvancedWrap: true },
+        })
+        .setOrigin(0.5),
+      this.add
+        .text(vw / 2, topY + 38, `"${def.quote}"`, {
+          fontFamily: PIXEL_FONT,
+          fontSize: isPortrait ? '14px' : '15px',
+          color: '#fff4d6',
+          align: 'center',
+          wordWrap: { width: vw - 44, useAdvancedWrap: true },
+        })
+        .setOrigin(0.5),
+      this.add
+        .text(vw / 2, topY + 70, def.description, {
+          fontFamily: PIXEL_FONT,
+          fontSize: '11px',
+          color: '#cbd5e1',
+          align: 'center',
+          wordWrap: { width: vw - 44, useAdvancedWrap: true },
+        })
+        .setOrigin(0.5)
+    );
 
     // 결과 통계 패널
-    const px = GAME_WIDTH / 2 - 230;
-    const py = 248;
-    const panel = this.add.graphics().setDepth(9);
+    const panelW = Math.min(460, vw - 32);
+    const panelH = 192;
+    const px = Math.round((vw - panelW) / 2);
+    const py = isPortrait ? Math.round(vh * 0.44) : 248;
+
+    const panel = this.add.graphics();
     panel.fillStyle(0x0b1019, 0.9);
-    panel.fillRect(px, py, 460, 192);
+    panel.fillRect(px, py, panelW, panelH);
     panel.lineStyle(2, Phaser.Display.Color.HexStringToColor(def.accentColor).color);
-    panel.strokeRect(px, py, 460, 192);
+    panel.strokeRect(px, py, panelW, panelH);
+    children.push(panel);
 
     const coreCount = this.stats.relicsCollected.filter((r) => r !== 'ancient_core').length;
     const rows = [
@@ -74,20 +111,25 @@ export class EndingScene extends Phaser.Scene {
       ['획득한 골드', `+${this.stats.goldEarned}G (총 ${saveSystem.getData().gold}G)`],
     ];
 
+    const colW = Math.floor((panelW - 32) / 2);
     rows.forEach(([k, v], i) => {
       const col = i % 2;
       const row = Math.floor(i / 2);
-      const rx = px + 22 + col * 224;
+      const rx = px + 18 + col * colW;
       const ry = py + 22 + row * 40;
-      this.add.text(rx, ry, k, { fontFamily: PIXEL_FONT, fontSize: '10px', color: '#94a3b8' }).setDepth(10);
-      this.add.text(rx, ry + 15, v, { fontFamily: PIXEL_FONT, fontSize: '12px', color: '#ffd66b' }).setDepth(10);
+      children.push(
+        this.add.text(rx, ry, k, { fontFamily: PIXEL_FONT, fontSize: '10px', color: '#94a3b8' }),
+        this.add.text(rx, ry + 15, v, { fontFamily: PIXEL_FONT, fontSize: '12px', color: '#ffd66b' })
+      );
     });
 
     // 버튼들
+    const spacing = isPortrait ? Math.min(150, Math.round((vw - 64) / 3)) : 150;
+    const btnY = isPortrait ? Math.min(vh - 64, py + panelH + 62) : vh - 56;
     const btns: { label: string; x: number; color: string; action: () => void }[] = [
       {
-        label: '다시 도전 (R)',
-        x: GAME_WIDTH / 2 - 150,
+        label: isPortrait ? '다시 도전' : '다시 도전 (R)',
+        x: vw / 2 - spacing,
         color: '#ffd66b',
         action: () => {
           this.audio.unlock();
@@ -96,7 +138,7 @@ export class EndingScene extends Phaser.Scene {
       },
       {
         label: '장비 강화',
-        x: GAME_WIDTH / 2,
+        x: vw / 2,
         color: '#4ade80',
         action: () => {
           this.audio.unlock();
@@ -105,7 +147,7 @@ export class EndingScene extends Phaser.Scene {
       },
       {
         label: '메인 화면',
-        x: GAME_WIDTH / 2 + 150,
+        x: vw / 2 + spacing,
         color: '#38bdf8',
         action: () => {
           this.audio.unlock();
@@ -116,37 +158,37 @@ export class EndingScene extends Phaser.Scene {
 
     btns.forEach((b) => {
       const t = this.add
-        .text(b.x, GAME_HEIGHT - 56, b.label, {
+        .text(b.x, btnY, b.label, {
           fontFamily: PIXEL_FONT,
           fontSize: '13px',
           color: b.color,
           backgroundColor: '#1a2436',
-          padding: { x: 16, y: 8 },
+          padding: { x: isPortrait ? 12 : 16, y: 8 },
         })
         .setOrigin(0.5)
-        .setDepth(10)
         .setInteractive({ useHandCursor: true });
       t.on('pointerover', () => t.setStyle({ backgroundColor: '#293852' }));
       t.on('pointerout', () => t.setStyle({ backgroundColor: '#1a2436' }));
       t.on('pointerdown', b.action);
+      children.push(t);
     });
 
-    this.input.keyboard?.once('keydown-R', () => {
-      this.scene.start('GameScene');
-    });
+    this.uiContainer = this.add.container(0, 0, children).setDepth(10);
   }
 
   update(_t: number, delta: number): void {
     this.timeAcc += delta / 1000;
+    const vw = this.scale.width;
+    const vh = this.scale.height;
+    const isPortrait = vw < 720;
     const g = this.animGfx;
     g.clear();
-    const cx = GAME_WIDTH / 2;
-    const cy = 182;
+    const cx = vw / 2;
+    const cy = isPortrait ? Math.round(vh * 0.29) : 182;
 
     // 엔딩별 오리지널 픽셀 연출
     const eid = this.stats.endingId;
     if (eid === 'too_late') {
-      // 연기 피어오르는 폐허와 균열
       g.fillStyle(0xff4526, 0.25 + Math.sin(this.timeAcc * 3) * 0.08);
       g.fillCircle(cx, cy, 56);
       g.fillStyle(0x475569);
@@ -155,7 +197,6 @@ export class EndingScene extends Phaser.Scene {
       g.fillStyle(0xff8c32);
       g.fillRect(cx - 60, cy + 28, 120, 4);
     } else if (eid === 'tombstone') {
-      // 지하 묘비와 꽂힌 곡괭이
       g.fillStyle(0x64748b);
       g.fillRect(cx - 22, cy - 24, 44, 52);
       g.fillRect(cx - 14, cy - 32, 28, 10);
@@ -167,7 +208,6 @@ export class EndingScene extends Phaser.Scene {
       g.fillStyle(0x94a3b8);
       g.fillRect(cx + 18, cy - 14, 24, 6);
     } else if (eid === 'survivor') {
-      // 어둠 속 홀로 비상등을 켠 주인공 실루엣
       g.fillStyle(0x38bdf8, 0.25 + Math.sin(this.timeAcc * 2) * 0.06);
       g.fillCircle(cx, cy, 52);
       g.fillStyle(0x2d5380);
@@ -177,7 +217,6 @@ export class EndingScene extends Phaser.Scene {
       g.fillStyle(0xffd66b);
       g.fillRect(cx + 10, cy - 4, 8, 8);
     } else if (eid === 'new_civilization') {
-      // 깨어나는 금빛 고대 생존 시설 + 3개의 유물 궤도
       g.fillStyle(0xffd66b, 0.28);
       g.fillCircle(cx, cy, 62);
       g.fillStyle(0x243c47);
@@ -191,7 +230,6 @@ export class EndingScene extends Phaser.Scene {
         g.fillCircle(cx + Math.cos(a) * 56, cy + Math.sin(a) * 20, 7);
       });
     } else {
-      // earth_escape: 우주로 날아오르는 고대 우주선!
       g.fillStyle(0x0f172a);
       g.fillRect(cx - 120, cy - 52, 240, 104);
       g.fillStyle(0xffffff, 0.8);

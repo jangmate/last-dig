@@ -1,6 +1,4 @@
 import {
-  GAME_HEIGHT,
-  GAME_WIDTH,
   RARITY_COLORS,
   RARITY_NAMES,
   TARGET_DEPTH,
@@ -52,6 +50,7 @@ import type { GambleOptionId } from '../ui/GambleModal';
 import { MobileGamepad } from '../ui/MobileGamepad';
 import { eventBus } from '../utils/eventBus';
 import { SeededRandom, createRandomSeed } from '../utils/prng';
+import { syncSceneViewport } from '../utils/viewport';
 import { ChunkManager } from '../world/ChunkManager';
 import { rollLootItem } from '../world/OreGenerator';
 import { TerrainManager } from '../world/TerrainManager';
@@ -179,35 +178,9 @@ export class GameScene extends Phaser.Scene {
     super('GameScene');
   }
 
-  private getTargetGameSize(): { w: number; h: number } {
-    const iw = window.innerWidth;
-    const ih = window.innerHeight;
-    if (ih > iw && iw <= 900) {
-      const targetW = 540;
-      const targetH = Math.max(720, Math.min(1180, Math.round(targetW * (ih / Math.max(1, iw)))));
-      return { w: targetW, h: targetH };
-    }
-    return { w: GAME_WIDTH, h: GAME_HEIGHT };
-  }
-
-  private syncViewportSize(): void {
-    const { w, h } = this.getTargetGameSize();
-    if (this.scale.width !== w || this.scale.height !== h) {
-      this.scale.setGameSize(w, h);
-    }
-    this.scale.refresh();
-  }
-
-  private restoreDesktopViewport(): void {
-    if (this.scale.width !== GAME_WIDTH || this.scale.height !== GAME_HEIGHT) {
-      this.scale.setGameSize(GAME_WIDTH, GAME_HEIGHT);
-      this.scale.refresh();
-    }
-  }
-
   create(data?: { seed?: number }): void {
     // 모바일 세로 모드 전체화면 해상도 적용 (오버레이 씬 실행 전)
-    this.syncViewportSize();
+    syncSceneViewport(this);
 
     const seed = data?.seed ?? createRandomSeed();
     this.rng = new SeededRandom(seed);
@@ -339,7 +312,7 @@ export class GameScene extends Phaser.Scene {
     };
     this.contextMenuHandler = (e: MouseEvent) => e.preventDefault();
     this.resizeHandler = () => {
-      if (!this.ended) this.syncViewportSize();
+      if (!this.ended) syncSceneViewport(this);
     };
     window.addEventListener('blur', this.blurHandler);
     window.addEventListener('resize', this.resizeHandler);
@@ -370,7 +343,7 @@ export class GameScene extends Phaser.Scene {
       () => {
         // 모바일 패드 활성/비활성 전환 시 뷰포트 및 UIScene 레이아웃 즉시 갱신
         requestAnimationFrame(() => {
-          if (!this.ended) this.syncViewportSize();
+          if (!this.ended) syncSceneViewport(this);
           this.uiScene?.refreshLayout?.();
         });
       }
@@ -779,7 +752,6 @@ export class GameScene extends Phaser.Scene {
     this.cleanup();
     this.scene.stop('UIScene');
     this.scene.stop('CutsceneScene');
-    this.restoreDesktopViewport();
     this.scene.start('TitleScene');
   }
 
@@ -1283,7 +1255,6 @@ export class GameScene extends Phaser.Scene {
     this.cleanup();
     this.scene.stop('UIScene');
     this.scene.stop('CutsceneScene');
-    this.restoreDesktopViewport();
     this.scene.start('EndingScene', { stats });
   }
 
