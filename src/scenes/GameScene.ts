@@ -138,9 +138,6 @@ export class GameScene extends Phaser.Scene {
   private spawnedBehemoth = false;
   private spawnedEarthCore = false;
   private act2HazardTimer = 3.5;
-  private straightShaftCount = 0;
-  private lastShaftTx = 0;
-  private lastShaftTy = 0;
   private runBossesDefeated: BossId[] = [];
   private corpseVisual: {
     record: CorpseRecord;
@@ -197,9 +194,6 @@ export class GameScene extends Phaser.Scene {
     this.spawnedBehemoth = false;
     this.spawnedEarthCore = false;
     this.act2HazardTimer = 3.5;
-    this.straightShaftCount = 0;
-    this.lastShaftTx = 0;
-    this.lastShaftTy = 0;
     this.runBossesDefeated = [];
     this.corpseVisual = null;
     this.pendingActions.clear();
@@ -588,33 +582,6 @@ export class GameScene extends Phaser.Scene {
     this.runStats.blocksMined += 1;
     this.playerState.gold += def.goldValue;
     this.playerState.frenzyIdleTimer = 0;
-
-    // 1칸 수직 직진 굴착 페널티 (초반 인트로 수직굴 0~28m는 보호!)
-    const brokenDepth = tileYToDepth(res.ty);
-    if (!this.inExplosion && brokenDepth >= 28) {
-      if (Math.abs(res.tx - this.lastShaftTx) <= 1 && res.ty > this.lastShaftTy) {
-        this.straightShaftCount += 1;
-      } else if (Math.abs(res.tx - this.lastShaftTx) >= 2) {
-        this.straightShaftCount = 0;
-      }
-      this.lastShaftTx = res.tx;
-      this.lastShaftTy = res.ty;
-
-      if (this.straightShaftCount === 10) {
-        this.audio.playTremor();
-        if (!saveSystem.getSettings().reduceShake) this.cameras.main.shake(180, 0.005);
-        this.particles.emitCeilingDust(this.player.x, this.player.y - 96, 0x9ca3af);
-        eventBus.emit('toast:show', {
-          text: '⚠ 수직 갱도가 불안정하다!',
-          subText: '계속 직진하면 천장이 무너진다! 옆으로 꺾어 파라!',
-          color: '#ff8c32',
-          duration: 2.6,
-        });
-      } else if (this.straightShaftCount >= 14) {
-        this.straightShaftCount = 0;
-        this.spawnShaftCollapseRock(res.tx);
-      }
-    }
 
     // RPG 접두사 [폭렬의]: 10블록 파괴마다 무료 3×3 자동 폭파 (폭발 재귀 방지!)
     if (!this.inExplosion && hasAffix(this.playerState, 'explosive')) {
@@ -1126,36 +1093,6 @@ export class GameScene extends Phaser.Scene {
       active: true,
       damage: BALANCE.player.fallingRockDamage,
       hitRadius: 20,
-      sprite,
-      warnLine,
-    });
-  }
-
-  /** 수직 직진 굴착 붕괴: 거대 암석 낙하 (지그재그 유도!) */
-  private spawnShaftCollapseRock(tx: number): void {
-    const rx = tx * TILE_SIZE + TILE_SIZE / 2;
-    const ry = this.player.y - 6.5 * TILE_SIZE;
-    const warnLine = this.add.rectangle(rx, ry + 115, 30, 230, 0xff2e4c, 0.28).setDepth(22);
-    const sprite = this.add
-      .rectangle(rx, ry, 30, 26, 0x3b2c32)
-      .setStrokeStyle(3, 0xff456a)
-      .setDepth(28);
-    this.particles.emitCeilingDust(rx, ry, 0xd6d3d1);
-    this.audio.playTremor();
-    eventBus.emit('toast:show', {
-      text: '💥 수직 갱도 붕괴! 거대 낙석!',
-      subText: '옆으로 피해라!',
-      color: '#ff456a',
-      duration: 2.2,
-    });
-    this.fallingRocks.push({
-      x: rx,
-      y: ry,
-      vy: 60,
-      warningTimer: 0.65,
-      active: true,
-      damage: 28,
-      hitRadius: 28,
       sprite,
       warnLine,
     });
