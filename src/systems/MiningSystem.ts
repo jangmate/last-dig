@@ -76,23 +76,24 @@ export class MiningSystem {
     return false;
   }
 
-  /** 조준 방향 원뿔(cone) 내에서 가장 가까운 채굴 가능 블록 탐색 */
+  /** 조준 방향 원뿔(±45°) + 근접 벽 폴백 자동 락온 */
   private findAssistedTarget(
     px: number,
     py: number,
     angle: number,
     reach: number
   ): { tx: number; ty: number } | null {
-    const offsets = [0, -0.16, 0.16, -0.32, 0.32, -0.46, 0.46];
+    const offsets = [0, -0.18, 0.18, -0.36, 0.36, -0.55, 0.55, -0.78, 0.78];
     let best: { tx: number; ty: number; score: number } | null = null;
     const ptx = px / TILE_SIZE;
     const pty = py / TILE_SIZE;
 
+    // 1) 방향 원뿔 레이캐스트
     for (const off of offsets) {
       const a = angle + off;
       const dirX = Math.cos(a);
       const dirY = Math.sin(a);
-      for (let d = 0.45; d <= reach; d += 0.28) {
+      for (let d = 0.45; d <= reach; d += 0.25) {
         const tx = Math.floor(ptx + dirX * d);
         const ty = Math.floor(pty + dirY * d);
         if (!this.world.inBounds(tx, ty)) break;
@@ -100,11 +101,42 @@ export class MiningSystem {
         if (b === BlockId.AIR || !this.world.isSolid(tx, ty)) continue;
         if (!isBlockBreakable(b)) break;
         if (this.isBlockedByWall(px, py, tx, ty)) break;
-        const score = d + Math.abs(off) * 1.1;
+        const score = d + Math.abs(off) * 0.9;
         if (!best || score < best.score) {
           best = { tx, ty, score };
         }
         break;
+      }
+    }
+    if (best) return { tx: best.tx, ty: best.ty };
+
+    // 2) 근접 벽 폴백: 원뿔 밖이어도 주변 가까운 벽/바닥 자동 타겟팅
+    const nearReach = Math.min(2.6, reach);
+    const span = Math.ceil(nearReach);
+    const baseTx = Math.floor(ptx);
+    const baseTy = Math.floor(pty);
+    for (let dy = -span; dy <= span; dy++) {
+      for (let dx = -span; dx <= span; dx++) {
+        const tx = baseTx + dx;
+        const ty = baseTy + dy;
+        if (!this.world.inBounds(tx, ty)) continue;
+        const b = this.world.getTile(tx, ty);
+        if (b === BlockId.AIR || !this.world.isSolid(tx, ty) || !isBlockBreakable(b)) continue;
+        const dist = Math.hypot(tx + 0.5 - ptx, ty + 0.5 - pty);
+        if (dist > nearReach) continue;
+        if (this.isBlockedByWall(px, py, tx, ty)) continue;
+
+        let diff = Math.atan2(ty + 0.5 - pty, tx + 0.5 - ptx) - angle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        const absDiff = Math.abs(diff);
+
+        // 조준 방향 ±95° 이내 또는 바로 인접(1.55블록)한 벽만 후보로 허용
+        if (absDiff > 1.65 && dist > 1.55) continue;
+        const score = dist + absDiff * 0.85;
+        if (!best || score < best.score) {
+          best = { tx, ty, score };
+        }
       }
     }
     return best ? { tx: best.tx, ty: best.ty } : null;

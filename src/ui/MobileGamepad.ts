@@ -14,6 +14,8 @@ export interface MobilePadState {
   right: boolean;
   up: boolean;
   down: boolean;
+  joyX: number;
+  joyY: number;
   jumpHeld: boolean;
   dig: boolean;
 }
@@ -37,6 +39,8 @@ export class MobileGamepad {
     right: false,
     up: false,
     down: false,
+    joyX: 0,
+    joyY: 0,
     jumpHeld: false,
     dig: false,
   };
@@ -139,6 +143,8 @@ export class MobileGamepad {
       const ky = dist > 0 ? Math.sin(angle) * clampedDist : 0;
       this.knobEl.style.transform = `translate(${kx.toFixed(1)}px, ${ky.toFixed(1)}px)`;
 
+      this.state.joyX = maxR > 0 ? kx / maxR : 0;
+      this.state.joyY = maxR > 0 ? ky / maxR : 0;
       this.state.left = rawDx < -dead;
       this.state.right = rawDx > dead;
       this.state.up = rawDy < -dead;
@@ -276,6 +282,8 @@ export class MobileGamepad {
     this.state.right = false;
     this.state.up = false;
     this.state.down = false;
+    this.state.joyX = 0;
+    this.state.joyY = 0;
     this.knobEl.style.transform = 'translate(0px, 0px)';
     this.joystickEl.classList.remove('dragging');
     this.syncJoystickVisuals();

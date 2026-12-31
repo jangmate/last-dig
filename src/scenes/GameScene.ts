@@ -885,6 +885,14 @@ export class GameScene extends Phaser.Scene {
 
   private getSmartPadAimTarget(): { worldX: number; worldY: number } {
     const pad = this.mobileGamepad?.state;
+    const px = this.player.x;
+    const py = this.player.y;
+
+    // 아날로그 조이스틱 벡터 우선 반영 (부드러운 대각선/정확한 방향)
+    if (pad && Math.hypot(pad.joyX, pad.joyY) > 0.25) {
+      return { worldX: px + pad.joyX * 48, worldY: py + pad.joyY * 48 };
+    }
+
     const dx =
       ((pad?.right || this.keys.d.isDown || this.keys.right.isDown) ? 1 : 0) -
       ((pad?.left || this.keys.a.isDown || this.keys.left.isDown) ? 1 : 0);
@@ -892,16 +900,13 @@ export class GameScene extends Phaser.Scene {
       ((pad?.down || this.keys.s.isDown || this.keys.down.isDown) ? 1 : 0) -
       ((pad?.up || this.keys.w.isDown || this.keys.up.isDown) ? 1 : 0);
 
-    const px = this.player.x;
-    const py = this.player.y;
-
     if (dy > 0) return { worldX: px + dx * 28, worldY: py + 34 };
     if (dy < 0) return { worldX: px + dx * 28, worldY: py - 34 };
     if (dx !== 0) return { worldX: px + dx * 34, worldY: py + 2 };
     if (this.world.isSolid(Math.floor(px / TILE_SIZE), Math.floor((py + 32) / TILE_SIZE))) {
       return { worldX: px, worldY: py + 32 };
     }
-    return { worldX: px + this.player.facing * 32, worldY: py + 2 };
+    return { worldX: px + this.player.facing * 34, worldY: py + 2 };
   }
 
   update(_t: number, delta: number): void {
@@ -1155,16 +1160,12 @@ export class GameScene extends Phaser.Scene {
     let aimY = 0;
     let miningHeld = false;
 
-    if (padDigging) {
+    // 모바일 패드 활성 시에는 오직 채굴 버튼(⛏)을 눌렀을 때만 채굴/공격!
+    if (this.mobileGamepad?.isActive()) {
       const smart = this.getSmartPadAimTarget();
       aimX = smart.worldX;
       aimY = smart.worldY;
-      miningHeld = true;
-    } else if (this.mobileGamepad?.isActive() && !pointer.isDown) {
-      const smart = this.getSmartPadAimTarget();
-      aimX = smart.worldX;
-      aimY = smart.worldY;
-      miningHeld = false;
+      miningHeld = padDigging;
     } else {
       const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
       aimX = worldPoint.x;
