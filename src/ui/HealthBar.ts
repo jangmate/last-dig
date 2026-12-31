@@ -68,7 +68,12 @@ export class HealthBar {
     this.barFill.fillRect(26, 9, Math.round(188 * ratio), 4);
 
     this.hpText.setText(`${Math.ceil(state.hp)}/${state.maxHp}`);
-    this.depthText.setText(`깊이: ${state.depth}m / 1000m`);
+    const goal = state.actMode === 'core_rush' ? 2000 : state.actMode === 'ascent' ? 0 : 1000;
+    this.depthText.setText(
+      state.actMode === 'ascent'
+        ? `깊이: ${state.depth}m → 0m`
+        : `깊이: ${state.depth}m / ${goal}m`
+    );
     const pick = ITEM_DEFS[state.pickaxeId]?.name ?? '';
     const hat = HELMET_DEFS[state.helmetId];
     this.gearText.setText(

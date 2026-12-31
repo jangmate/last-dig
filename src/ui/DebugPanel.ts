@@ -1,4 +1,4 @@
-import type { CutsceneMilestoneId, EndingId, ItemId, MonsterKind } from '../types';
+import type { BossId, CutsceneMilestoneId, EndingId, ItemId, MonsterKind } from '../types';
 
 // 개발 환경 전용(import.meta.env.DEV) F3 디버그 패널 — 6구간 이동 & 몬스터 스폰 지원
 
@@ -20,6 +20,9 @@ export interface DebugActions {
   setTime: (sec: number) => void;
   teleportDepth: (depth: number) => void;
   spawnMonster: (kind: MonsterKind) => void;
+  spawnBoss: (id: BossId) => void;
+  triggerBranchModal: () => void;
+  giveMythicGear: () => void;
   giveItem: (id: ItemId, count: number) => void;
   nextHelmet: () => void;
   nextPickaxe: () => void;
@@ -90,10 +93,13 @@ export class DebugPanel {
     addBtn(gZone, '720m 용암', () => this.actions.teleportDepth(720));
     addBtn(gZone, '890m 최심층', () => this.actions.teleportDepth(890));
     addBtn(gZone, '998m 엔딩직전', () => this.actions.teleportDepth(998));
+    addBtn(gZone, '1000m 분기', () => this.actions.triggerBranchModal(), 'danger');
+    addBtn(gZone, '1970m 지구핵', () => this.actions.teleportDepth(1970), 'danger');
     addBtn(gZone, '시간 +60초', () => this.actions.addTime(60));
     addBtn(gZone, '시간 00:05', () => this.actions.setTime(5), 'danger');
 
-    const gItem = makeSec('장비 / 아이템 / 몬스터');
+    const gItem = makeSec('장비 / 아이템 / 몬스터 / 보스');
+    addBtn(gItem, '신화 랜덤템', () => this.actions.giveMythicGear());
     addBtn(gItem, '광부 모자↑', () => this.actions.nextHelmet());
     addBtn(gItem, '채굴 장비↑', () => this.actions.nextPickaxe());
     addBtn(gItem, '유틸 벨트', () => this.actions.giveItem('utility_belt', 1));
@@ -102,6 +108,9 @@ export class DebugPanel {
     addBtn(gItem, '두더지 스폰', () => this.actions.spawnMonster('mole'));
     addBtn(gItem, '박쥐 스폰', () => this.actions.spawnMonster('bat'));
     addBtn(gItem, '심층괴물 스폰', () => this.actions.spawnMonster('abyss_stalker'));
+    addBtn(gItem, '왕두더지 보스', () => this.actions.spawnBoss('mole_king'), 'danger');
+    addBtn(gItem, '방사능거수(0m)', () => this.actions.spawnBoss('fallout_behemoth'), 'danger');
+    addBtn(gItem, '지구핵 보스', () => this.actions.spawnBoss('earth_core'), 'danger');
 
     const gMode = makeSec('토글 / 월드');
     addBtn(gMode, '무적 토글', () => this.actions.toggleGodMode());

@@ -1,5 +1,5 @@
 import { createNoise2D } from 'simplex-noise';
-import { CHUNK_SIZE, SURFACE_Y, TARGET_DEPTH, WORLD_HEIGHT, tileYToDepth } from '../config';
+import { MAX_DEPTH, CHUNK_SIZE, SURFACE_Y, TARGET_DEPTH, WORLD_HEIGHT, tileYToDepth } from '../config';
 import { ITEM_DEFS } from '../data/items';
 import { BlockId, type ItemId } from '../types';
 import { SeededRandom } from '../utils/prng';
@@ -79,6 +79,30 @@ const ZONE_LOOT: Record<string, ItemId[]> = {
     'time_freeze',
     'golden_mole',
   ],
+  mantle: [
+    'diamond_pickaxe',
+    'electric_drill',
+    'ancient_drill',
+    'deep_helmet',
+    'ancient_eye',
+    'thermal_suit',
+    'gravity_boots',
+    'double_jump_boots',
+    'medkit',
+    'large_dynamite',
+    'overheat_core',
+  ],
+  outer_core: [
+    'ancient_drill',
+    'ancient_eye',
+    'thermal_suit',
+    'gravity_boots',
+    'overheat_core',
+    'ancient_battery',
+    'medkit',
+    'large_dynamite',
+    'golden_mole',
+  ],
 };
 
 function pickZoneItem(rng: SeededRandom, zoneKey: string): ItemId {
@@ -132,8 +156,8 @@ export function generateWorld(seed: number): WorldState {
           tiles[idx] = BlockId.GRASS;
           continue;
         }
-        // 최하단 기반암 (1,010m 이하)
-        if (ty >= SURFACE_Y + TARGET_DEPTH + 10) {
+        // 최하단 기반암 (2,014m 이하)
+        if (ty >= SURFACE_Y + MAX_DEPTH + 14) {
           tiles[idx] = BlockId.BEDROCK;
           continue;
         }
@@ -214,13 +238,63 @@ export function generateWorld(seed: number): WorldState {
           continue;
         }
 
-        // === 구간 6: 최심층 주파 구간 (860 ~ 1,009m) — 어두운 협로 + 심층 몬스터 ===
-        const rush = noiseTunnel(tx * 0.09, ty * 0.065);
-        if (Math.abs(rush) < 0.22) {
-          tiles[idx] = BlockId.AIR;
-        } else {
-          tiles[idx] = nBase > 0.15 ? BlockId.ANCIENT_METAL : BlockId.GRANITE;
+        // === 구간 6: 최심층 주파 구간 (860 ~ 1,004m) — 어두운 협로 + 심층 몬스터 ===
+        if (depth < 1004) {
+          const rush = noiseTunnel(tx * 0.09, ty * 0.065);
+          if (Math.abs(rush) < 0.22) {
+            tiles[idx] = BlockId.AIR;
+          } else {
+            tiles[idx] = nBase > 0.15 ? BlockId.ANCIENT_METAL : BlockId.GRANITE;
+          }
+          continue;
         }
+
+        // === 구간 7 (Act 2): 지구 맨틀 (1,004 ~ 1,550m) ===
+        if (depth < 1550) {
+          const mCav = noiseTunnel(tx * 0.08, ty * 0.075);
+          if (mCav > 0.28) {
+            const lavaVein = Math.sin(tx * 0.25 - ty * 0.19);
+            tiles[idx] = mCav < 0.4 && lavaVein > 0.35 ? BlockId.LAVA : BlockId.AIR;
+            continue;
+          }
+          if (nOre > 0.52) tiles[idx] = BlockId.DIAMOND;
+          else if (nOre < -0.58) tiles[idx] = BlockId.GAS_POCKET;
+          else tiles[idx] = nBase > -0.1 ? BlockId.ANCIENT_METAL : BlockId.GRANITE;
+          continue;
+        }
+
+        // === 구간 8 (Act 2): 외핵 용융대 (1,550 ~ 1,955m) ===
+        if (depth < 1955) {
+          const oc = noiseTunnel(tx * 0.07, ty * 0.09);
+          if (oc > 0.18) {
+            const lavaPool = Math.sin(tx * 0.18 + ty * 0.21);
+            tiles[idx] = oc < 0.34 && lavaPool > 0.18 ? BlockId.LAVA : BlockId.AIR;
+            continue;
+          }
+          tiles[idx] = nOre > 0.48 ? BlockId.DIAMOND : BlockId.ANCIENT_METAL;
+          continue;
+        }
+
+        // === 구간 9 (Act 2): 지구의 핵 보스 아레나 공동 (1,955 ~ 2,013m) ===
+        const localX = (((tx + 24) % 48) + 48) % 48 - 24;
+        const inArenaX = Math.abs(localX) <= 15;
+        const inArenaY = depth >= 1962 && depth <= 1998;
+        if (inArenaX && inArenaY) {
+          // 전투용 좌우 석재 발판
+          if (depth === 1984 && Math.abs(localX) >= 5 && Math.abs(localX) <= 10) {
+            tiles[idx] = BlockId.ANCIENT_METAL;
+          } else if (depth === 1974 && Math.abs(localX) >= 8 && Math.abs(localX) <= 13) {
+            tiles[idx] = BlockId.ANCIENT_METAL;
+          } else {
+            tiles[idx] = BlockId.AIR;
+          }
+          continue;
+        }
+        if (depth >= 1999 && depth <= 2002 && inArenaX) {
+          tiles[idx] = BlockId.ANCIENT_METAL;
+          continue;
+        }
+        tiles[idx] = BlockId.GRANITE;
       }
     }
 
@@ -259,6 +333,12 @@ export function generateWorld(seed: number): WorldState {
     } else if (midDepth >= 860 && midDepth < TARGET_DEPTH) {
       itemCount = 1;
       zoneKey = 'abyss_rush';
+    } else if (midDepth >= 1000 && midDepth < 1550) {
+      itemCount = 3;
+      zoneKey = 'mantle';
+    } else if (midDepth >= 1550 && midDepth < 1955) {
+      itemCount = 3;
+      zoneKey = 'outer_core';
     }
 
     for (let i = 0; i < itemCount; i++) {
@@ -266,7 +346,7 @@ export function generateWorld(seed: number): WorldState {
       const ly = rng.int(1, CHUNK_SIZE - 2);
       const tx = cx * CHUNK_SIZE + lx;
       const ty = cy * CHUNK_SIZE + ly;
-      if (ty <= SURFACE_Y + 14 || ty >= SURFACE_Y + TARGET_DEPTH) continue;
+      if (ty <= SURFACE_Y + 14 || ty >= SURFACE_Y + 1955) continue;
       const b = tiles[ly * CHUNK_SIZE + lx] as BlockId;
       if (b === BlockId.AIR || b === BlockId.BEDROCK || b === BlockId.LAVA) continue;
       // 완만 지층 초반에서 중앙 바로 위(tx=0)보다 좌우에 자연스럽게 분포

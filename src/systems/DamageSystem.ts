@@ -1,3 +1,4 @@
+import { hasAffix } from '../data/affixes';
 import { BALANCE } from '../data/balance';
 import { HELMET_DEFS } from '../data/equipment';
 import type { PlayerState } from '../types';
@@ -38,6 +39,9 @@ export class DamageSystem {
     } else if (source === 'lava') {
       if (state.equippedGear.includes('thermal_suit')) {
         dmg = Math.round(dmg * 0.35);
+      }
+      if (hasAffix(state, 'flameproof')) {
+        dmg = Math.round(dmg * 0.25);
       }
     }
 

@@ -1,7 +1,7 @@
 import { RARITY_HEX, TILE_SIZE } from '../config';
 import { BALANCE } from '../data/balance';
 import { ITEM_DEFS } from '../data/items';
-import type { ItemId } from '../types';
+import type { ItemId, RolledGearItem } from '../types';
 import type { WorldState } from '../world/WorldState';
 
 // 블록 파괴 시 튀어나와 자동으로 흡수되는 드롭 아이템
@@ -11,6 +11,7 @@ export interface DropItemEntity {
   glow: Phaser.GameObjects.Image;
   itemId: ItemId;
   count: number;
+  rolledGear?: RolledGearItem;
   x: number;
   y: number;
   vx: number;
@@ -29,19 +30,20 @@ export class DropItemManager {
     this.world = world;
   }
 
-  spawn(x: number, y: number, itemId: ItemId, count = 1): void {
+  spawn(x: number, y: number, itemId: ItemId, count = 1, rolledGear?: RolledGearItem): void {
     const def = ITEM_DEFS[itemId];
+    const rarity = rolledGear?.rarity ?? def.rarity;
     const glow = this.scene.add
       .image(x, y, 'glow_soft')
-      .setTint(RARITY_HEX[def.rarity])
-      .setScale(0.45)
-      .setAlpha(def.rarity === 'common' ? 0.25 : 0.6)
+      .setTint(RARITY_HEX[rarity])
+      .setScale(rarity === 'mythic' || rarity === 'legendary' ? 0.72 : 0.45)
+      .setAlpha(rarity === 'common' ? 0.25 : 0.72)
       .setDepth(24)
       .setBlendMode(Phaser.BlendModes.ADD);
 
     const sprite = this.scene.add
       .image(x, y, def.iconKey)
-      .setScale(0.85)
+      .setScale(rolledGear ? 0.96 : 0.85)
       .setDepth(25);
 
     this.items.push({
@@ -49,6 +51,7 @@ export class DropItemManager {
       glow,
       itemId,
       count,
+      rolledGear,
       x,
       y,
       vx: (Math.random() - 0.5) * 110,
@@ -62,7 +65,7 @@ export class DropItemManager {
     dt: number,
     playerX: number,
     playerY: number,
-    onPickup: (itemId: ItemId, count: number) => void
+    onPickup: (itemId: ItemId, count: number, rolledGear?: RolledGearItem) => void
   ): void {
     for (let i = this.items.length - 1; i >= 0; i--) {
       const it = this.items[i];
@@ -108,7 +111,7 @@ export class DropItemManager {
         it.sprite.destroy();
         it.glow.destroy();
         this.items.splice(i, 1);
-        onPickup(it.itemId, it.count);
+        onPickup(it.itemId, it.count, it.rolledGear);
       }
     }
   }

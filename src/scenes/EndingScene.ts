@@ -1,4 +1,4 @@
-import { PIXEL_FONT, formatTime } from '../config';
+import { PIXEL_FONT, RARITY_COLORS, formatTime } from '../config';
 import { ENDING_DEFS } from '../data/endings';
 import { CHARACTER_DEFS } from '../graphics/CharacterSprites';
 import { AudioSystem } from '../systems/AudioSystem';
@@ -89,10 +89,10 @@ export class EndingScene extends Phaser.Scene {
         .setOrigin(0.5)
     );
 
-    const panelW = Math.min(460, vw - 32);
-    const panelH = 160;
+    const panelW = Math.min(480, vw - 32);
+    const panelH = 190;
     const px = Math.round((vw - panelW) / 2);
-    const py = isPortrait ? Math.round(vh * 0.45) : 262;
+    const py = isPortrait ? Math.round(vh * 0.42) : 244;
 
     const panel = this.add.graphics();
     panel.fillStyle(0x0b1019, 0.9);
@@ -107,7 +107,7 @@ export class EndingScene extends Phaser.Scene {
       ['플레이 시간', `${formatTime(this.stats.playTime)}${this.stats.isNewBestTime ? ' ★' : ''}`],
       ['파괴한 블록', `${this.stats.blocksMined}개`],
       ['획득한 장비/아이템', `${this.stats.itemsFound}개`],
-      ['남은 시간', formatTime(this.stats.remainingTime)],
+      ['보관함 저장', `${this.stats.extractedItems?.length ?? 0}개`],
     ];
 
     const colW = Math.floor((panelW - 32) / 2);
@@ -115,19 +115,58 @@ export class EndingScene extends Phaser.Scene {
       const col = i % 2;
       const row = Math.floor(i / 2);
       const rx = px + 18 + col * colW;
-      const ry = py + 22 + row * 44;
+      const ry = py + 16 + row * 40;
       children.push(
         this.add.text(rx, ry, k, { fontFamily: PIXEL_FONT, fontSize: '10px', color: '#94a3b8' }),
-        this.add.text(rx, ry + 15, v, { fontFamily: PIXEL_FONT, fontSize: '12px', color: '#ffd66b' })
+        this.add.text(rx, ry + 14, v, { fontFamily: PIXEL_FONT, fontSize: '12px', color: '#ffd66b' })
       );
     });
 
-    const spacing = isPortrait ? 92 : 110;
-    const btnY = isPortrait ? Math.min(vh - 64, py + panelH + 62) : vh - 56;
-    const btns: { label: string; x: number; color: string; action: () => void }[] = [
+    // 추출된 전리품 또는 시체 회수 안내
+    const extracted = this.stats.extractedItems ?? [];
+    if (extracted.length > 0) {
+      const topLoot = extracted.slice(0, 2);
+      const summary = topLoot.map((it) => it.displayName).join(', ');
+      children.push(
+        this.add
+          .text(
+            vw / 2,
+            py + panelH - 28,
+            `보관함 영구 저장: ${summary}${extracted.length > 2 ? ` 외 ${extracted.length - 2}개` : ''}`,
+            {
+              fontFamily: PIXEL_FONT,
+              fontSize: '9px',
+              color: RARITY_COLORS[topLoot[0].rarity],
+              align: 'center',
+              wordWrap: { width: panelW - 24, useAdvancedWrap: true },
+            }
+          )
+          .setOrigin(0.5)
+      );
+    } else if (this.stats.corpseLostItem) {
+      children.push(
+        this.add
+          .text(
+            vw / 2,
+            py + panelH - 28,
+            `다음 판 시체에 ${this.stats.corpseLostItem.displayName}이(가) 남았습니다!`,
+            {
+              fontFamily: PIXEL_FONT,
+              fontSize: '9px',
+              color: '#ff8da3',
+              align: 'center',
+              wordWrap: { width: panelW - 24, useAdvancedWrap: true },
+            }
+          )
+          .setOrigin(0.5)
+      );
+    }
+
+    const gap = isPortrait ? 10 : 16;
+    const btnY = isPortrait ? Math.min(vh - 58, py + panelH + 54) : vh - 54;
+    const btns: { label: string; color: string; action: () => void }[] = [
       {
         label: isPortrait ? '다시 도전' : '다시 도전 (R)',
-        x: vw / 2 - spacing,
         color: '#ffd66b',
         action: () => {
           this.audio.unlock();
@@ -135,8 +174,15 @@ export class EndingScene extends Phaser.Scene {
         },
       },
       {
+        label: '생존자 보관함',
+        color: '#4ade80',
+        action: () => {
+          this.audio.unlock();
+          this.scene.start('StashScene', { quickRetry: true, characterId: this.characterId });
+        },
+      },
+      {
         label: '메인 화면',
-        x: vw / 2 + spacing,
         color: '#38bdf8',
         action: () => {
           this.audio.unlock();
@@ -145,14 +191,16 @@ export class EndingScene extends Phaser.Scene {
       },
     ];
 
-    btns.forEach((b) => {
+    const totalBtnW = isPortrait ? vw - 32 : 460;
+    btns.forEach((b, i) => {
+      const bx = vw / 2 + (i - 1) * ((totalBtnW - gap) / 3);
       const t = this.add
-        .text(b.x, btnY, b.label, {
+        .text(bx, btnY, b.label, {
           fontFamily: PIXEL_FONT,
-          fontSize: '13px',
+          fontSize: isPortrait ? '11px' : '13px',
           color: b.color,
           backgroundColor: '#1a2436',
-          padding: { x: 18, y: 9 },
+          padding: { x: isPortrait ? 10 : 16, y: 9 },
         })
         .setOrigin(0.5)
         .setInteractive({ useHandCursor: true });

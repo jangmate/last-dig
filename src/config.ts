@@ -8,8 +8,9 @@ export const GAME_HEIGHT = 540;
 export const TILE_SIZE = 32;
 export const WORLD_WIDTH = 64; // 64블록 가로
 export const SURFACE_Y = 12; // 지표면 타일 Y 좌표 (0~11은 하늘)
-export const TARGET_DEPTH = 1000; // 목표 깊이 1,000m (1블록 = 1m)
-export const WORLD_HEIGHT = SURFACE_Y + TARGET_DEPTH + 14; // 1026블록 (하단 시설 + 기반암)
+export const TARGET_DEPTH = 1000; // 1막 목표 깊이 1,000m (1블록 = 1m)
+export const MAX_DEPTH = 2000; // 2막 지구핵 최대 깊이 2,000m
+export const WORLD_HEIGHT = SURFACE_Y + MAX_DEPTH + 24; // 2036블록 (지연 청크 생성)
 export const CHUNK_SIZE = 16; // 16×16 타일 청크
 
 export const DEFAULT_TIME_SECONDS = 360; // 6분 (더 촉박한 타임어택)

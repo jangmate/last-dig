@@ -142,7 +142,8 @@ export class TitleScene extends Phaser.Scene {
         .setOrigin(0.5)
     );
 
-    // 메뉴 버튼들 (영구 장비 강화 제거 — 매 판 순수 탐험·생존)
+    // 메뉴 버튼들 (생존자 보관함 RPG 창고 추가)
+    const stashCount = saveSystem.getData().stash.length;
     const menuItems: { label: string; color: string; action: () => void }[] = [
       {
         label: isPortrait ? '▶ 게임 시작' : '게임 시작',
@@ -151,6 +152,15 @@ export class TitleScene extends Phaser.Scene {
           this.audio.unlock();
           this.audio.playUiClick();
           this.scene.start('IntroScene');
+        },
+      },
+      {
+        label: `생존자 보관함 (${stashCount})`,
+        color: '#4ade80',
+        action: () => {
+          this.audio.unlock();
+          this.audio.playUiClick();
+          this.scene.start('StashScene');
         },
       },
       {
@@ -177,10 +187,10 @@ export class TitleScene extends Phaser.Scene {
     const btnW = isPortrait ? Math.min(340, vw - 64) : 188;
     const availH = vh - (groundY + 38) - 56;
     const btnH = isPortrait
-      ? Math.min(50, Math.max(40, Math.floor((availH - 3 * 14) / 4)))
-      : 42;
-    const btnGap = isPortrait ? (vh < 820 ? 10 : 14) : 12;
-    const startY = isPortrait ? groundY + 46 : 204;
+      ? Math.min(46, Math.max(36, Math.floor((availH - 4 * 10) / 5)))
+      : 40;
+    const btnGap = isPortrait ? (vh < 820 ? 8 : 10) : 10;
+    const startY = isPortrait ? groundY + 38 : 190;
 
     menuItems.forEach((item, i) => {
       const bx = isPortrait ? Math.round((vw - btnW) / 2) : vw - 230;
@@ -229,7 +239,7 @@ export class TitleScene extends Phaser.Scene {
       .text(
         isPortrait ? vw / 2 : 22,
         vh - 22,
-        `최고 도달 깊이 ${save.bestDepth}m · 엔딩 ${save.unlockedEndings.length}/3`,
+        `최고 ${save.bestDepth}m · 엔딩 ${save.unlockedEndings.length}/5 · 보스 ${save.bossesDefeated.length}/3 · 정착민 ${save.campSurvivors}명`,
         {
           fontFamily: PIXEL_FONT,
           fontSize: '11px',

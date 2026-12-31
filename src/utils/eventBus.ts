@@ -1,4 +1,5 @@
 import type {
+  BossHudState,
   CutsceneMilestoneId,
   EndingId,
   ItemId,
@@ -21,6 +22,8 @@ export interface GameEventMap {
   'item:acquired': { itemId: ItemId; count: number; isNew: boolean };
   'introLogo:show': void;
   'introLogo:hide': void;
+  'boss:hud': BossHudState | null;
+  'branch:open': { lootCount: number };
   'pause:toggle': boolean;
   'inventory:toggle': boolean;
   'settings:changed': void;

@@ -1,4 +1,5 @@
 import { TILE_SIZE, WORLD_HEIGHT } from '../config';
+import { hasAffix } from '../data/affixes';
 import { BALANCE } from '../data/balance';
 import type { Player } from '../entities/Player';
 import type { PlayerState } from '../types';
@@ -87,7 +88,8 @@ export class PhysicsSystem {
 
     // 좌우 가속/감속
     const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-    const targetSpeed = dir * cfg.baseSpeed * state.moveSpeedMult;
+    const berserkMove = hasAffix(state, 'berserk') && state.hp <= 40 ? 1.35 : 1.0;
+    const targetSpeed = dir * cfg.baseSpeed * state.moveSpeedMult * berserkMove;
     const accel = player.onGround ? cfg.groundAccel : cfg.airAccel;
     const decel = player.onGround ? cfg.groundDecel : cfg.airDecel;
 
@@ -198,14 +200,19 @@ export class PhysicsSystem {
           didLand = true;
           fallBlocks = Math.max(0, (player.y - player.fallStartY) / TILE_SIZE);
           if (fallBlocks > cfg.fallSafeBlocks) {
-            let dmg = Math.min(
-              cfg.fallDamageMax,
-              Math.round(cfg.fallDamageBase + (fallBlocks - cfg.fallSafeBlocks) * cfg.fallDamagePerBlock)
-            );
-            if (hasParachute) dmg = Math.round(dmg * 0.25);
-            else if (hasSlowFall) dmg = Math.round(dmg * 0.4);
-            else if (hasPaddedBoots) dmg = Math.round(dmg * 0.6);
-            landedHard = Math.max(1, dmg);
+            if (hasAffix(state, 'meteor')) {
+              landedHard = 0; // 운석의: 낙하 피해 완전 면역 + GameScene에서 3×3 지면 분쇄!
+            } else {
+              let dmg = Math.min(
+                cfg.fallDamageMax,
+                Math.round(cfg.fallDamageBase + (fallBlocks - cfg.fallSafeBlocks) * cfg.fallDamagePerBlock)
+              );
+              if (hasAffix(state, 'feather')) dmg = Math.round(dmg * 0.35);
+              if (hasParachute) dmg = Math.round(dmg * 0.25);
+              else if (hasSlowFall) dmg = Math.round(dmg * 0.4);
+              else if (hasPaddedBoots) dmg = Math.round(dmg * 0.6);
+              landedHard = Math.max(1, dmg);
+            }
           }
         }
         player.fallStartY = player.y;

@@ -13,14 +13,20 @@ interface ActiveToast {
 export class NotificationUI {
   private scene: Phaser.Scene;
   private toasts: ActiveToast[] = [];
+  private bossBarVisible = false;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
   }
 
+  setBossBarVisible(visible: boolean): void {
+    this.bossBarVisible = visible;
+  }
+
   private getBaseY(): number {
-    if (this.scene.scale.width < 720) return 192;
-    return shouldShowMobilePad(saveSystem.getSettings().touchControls) ? 136 : 76;
+    const bossOffset = this.bossBarVisible ? 30 : 0;
+    if (this.scene.scale.width < 720) return 192 + bossOffset;
+    return (shouldShowMobilePad(saveSystem.getSettings().touchControls) ? 136 : 76) + bossOffset;
   }
 
   push(msg: Omit<ToastMessage, 'id'>): void {

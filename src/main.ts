@@ -7,6 +7,7 @@ import { EndingScene } from './scenes/EndingScene';
 import { GameScene } from './scenes/GameScene';
 import { IntroScene } from './scenes/IntroScene';
 import { PreloadScene } from './scenes/PreloadScene';
+import { StashScene } from './scenes/StashScene';
 import { TitleScene } from './scenes/TitleScene';
 import { UIScene } from './scenes/UIScene';
 import { UpgradeScene } from './scenes/UpgradeScene';
@@ -41,6 +42,7 @@ const config: Phaser.Types.Core.GameConfig = {
     UIScene,
     CutsceneScene,
     UpgradeScene,
+    StashScene,
     CollectionScene,
     EndingScene,
   ],

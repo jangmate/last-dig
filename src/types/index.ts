@@ -237,7 +237,7 @@ export interface RelicDef {
   isHidden?: boolean;
 }
 
-/** 지층 ID (새로운 6~7단계 레벨 구조) */
+/** 지층 ID (Act 1: 0~1000m + Act 2: 1000~2000m) */
 export type LayerId =
   | 'intro'
   | 'easy'
@@ -245,7 +245,63 @@ export type LayerId =
   | 'canyon'
   | 'hard_mine'
   | 'lava'
-  | 'abyss_rush';
+  | 'abyss_rush'
+  | 'mantle'
+  | 'outer_core'
+  | 'earth_core';
+
+/** RPG 6대 장비 슬롯 */
+export type GearSlot = 'pickaxe' | 'helmet' | 'boots' | 'gloves' | 'belt' | 'charm';
+
+/** 디아블로식 게임체인징 랜덤 접두사 ID */
+export type AffixId =
+  | 'explosive'
+  | 'meteor'
+  | 'vampiric'
+  | 'haste'
+  | 'clairvoyant'
+  | 'berserk'
+  | 'feather'
+  | 'frenzy'
+  | 'flameproof'
+  | 'giant_reach';
+
+/** 랜덤 접두사가 굴려진 RPG 장비 인스턴스 */
+export interface RolledGearItem {
+  uid: string;
+  baseItemId: ItemId;
+  slot: GearSlot;
+  rarity: Rarity;
+  displayName: string;
+  affixes: AffixId[];
+  powerScore: number;
+  fromStash?: boolean;
+}
+
+/** 보스 ID */
+export type BossId = 'mole_king' | 'fallout_behemoth' | 'earth_core';
+
+/** 1막 / 2막 진행 모드 */
+export type ActMode = 'descent' | 'ascent' | 'core_rush';
+
+/** 전 판 사망 시체 기록 (다음 판 회수용) */
+export interface CorpseRecord {
+  tx: number;
+  depth: number;
+  characterId: CharacterId;
+  item: RolledGearItem;
+}
+
+/** 상단 보스 체력바 HUD 상태 */
+export interface BossHudState {
+  id: BossId;
+  name: string;
+  subtitle: string;
+  hp: number;
+  maxHp: number;
+  phase: number;
+  color: string;
+}
 
 /** 지층 정의 */
 export interface LayerDef {
@@ -433,6 +489,13 @@ export interface PlayerState {
   feverActive: boolean;
   invulnTimer: number;
   godMode: boolean;
+  rpgSlots: Partial<Record<GearSlot, RolledGearItem>>;
+  runLootBag: RolledGearItem[];
+  activeAffixes: AffixId[];
+  blocksSinceBlast: number;
+  frenzyIdleTimer: number;
+  actMode: ActMode;
+  reachBonus: number;
 }
 
 /** 한 판 통계 */
@@ -450,6 +513,9 @@ export interface RunStats {
   isNewBestDepth: boolean;
   isNewBestTime: boolean;
   seed: number;
+  extractedItems?: RolledGearItem[];
+  bossesDefeated?: BossId[];
+  corpseLostItem?: RolledGearItem | null;
 }
 
 /** 사용자 설정 */
@@ -474,6 +540,11 @@ export interface SaveData {
   discoveredRuins: string[];
   unlockedEndings: EndingId[];
   settings: GameSettings;
+  stash: RolledGearItem[];
+  loadout: Partial<Record<GearSlot, string>>;
+  lastCorpse: CorpseRecord | null;
+  bossesDefeated: BossId[];
+  campSurvivors: number;
 }
 
 /** 공명 탐지 스캔 포인트 */

@@ -1,6 +1,7 @@
-import { PIXEL_FONT, formatTime } from '../config';
+import { PIXEL_FONT, TARGET_DEPTH, formatTime } from '../config';
+import type { ActMode } from '../types';
 
-// 상단 중앙 실시간 미사일 감시 레이더 & 10분 카운트다운 HUD
+// 상단 중앙 실시간 미사일 감시 레이더 / Act 2 목표 HUD
 
 export class MissileHUD {
   readonly container: Phaser.GameObjects.Container;
@@ -60,10 +61,54 @@ export class MissileHUD {
     this.statusText.setPosition(this.panelX + this.panelW - 14, 46);
   }
 
-  update(remaining: number, progress: number, frozen: boolean, nowSec: number): void {
+  update(
+    remaining: number,
+    progress: number,
+    frozen: boolean,
+    nowSec: number,
+    actMode: ActMode = 'descent',
+    depth = 0
+  ): void {
     const g = this.radarGfx;
     g.clear();
 
+    if (actMode === 'ascent') {
+      const startX = this.panelX + 24;
+      const endX = this.panelX + this.panelW - 150;
+      const barY = 33;
+      const pct = Math.max(0, Math.min(1, 1 - depth / TARGET_DEPTH));
+      const blink = Math.floor(nowSec * 4) % 2 === 0;
+      g.fillStyle(blink ? 0x4ade80 : 0x166534);
+      g.fillRect(this.panelX + 10, 16, 6, 6);
+      g.fillStyle(0x1f2937);
+      g.fillRect(startX, barY, endX - startX, 10);
+      g.fillStyle(0x4ade80);
+      g.fillRect(startX, barY, Math.round((endX - startX) * pct), 10);
+      this.missileIcon.setVisible(false);
+      this.timeText.setText(`▲ ${depth}m`).setColor('#4ade80').setScale(1.0);
+      this.statusText.setText('목표 0m · 방사능 지상').setColor('#a3e635');
+      return;
+    }
+
+    if (actMode === 'core_rush') {
+      const startX = this.panelX + 24;
+      const endX = this.panelX + this.panelW - 150;
+      const barY = 33;
+      const pct = Math.max(0, Math.min(1, (depth - 1000) / 1000));
+      const blink = Math.floor(nowSec * 5) % 2 === 0;
+      g.fillStyle(blink ? 0xff456a : 0x7f1d1d);
+      g.fillRect(this.panelX + 10, 16, 6, 6);
+      g.fillStyle(0x1f2937);
+      g.fillRect(startX, barY, endX - startX, 10);
+      g.fillStyle(0xff456a);
+      g.fillRect(startX, barY, Math.round((endX - startX) * pct), 10);
+      this.missileIcon.setVisible(false);
+      this.timeText.setText(`▼ ${depth}m`).setColor('#ff456a').setScale(1.0);
+      this.statusText.setText('목표 2000m · 지구의 핵').setColor('#ffd66b');
+      return;
+    }
+
+    this.missileIcon.setVisible(true);
     const urgent = remaining <= 60;
     const critical = remaining <= 10;
     const startX = this.panelX + 26;

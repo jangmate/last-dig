@@ -7,11 +7,13 @@ import {
   WORLD_HEIGHT,
   tileYToDepth,
 } from '../config';
+import { BOSS_REWARD_POOL, getGearSlotForItem, hasAffix, rollRpgGear } from '../data/affixes';
 import { BALANCE } from '../data/balance';
 import { BLOCK_DEFS } from '../data/blocks';
 import { HELMET_ORDER, PICKAXE_ORDER } from '../data/equipment';
 import { ITEM_DEFS } from '../data/items';
 import { getLayerByDepth } from '../data/layers';
+import { BossManager } from '../entities/BossManager';
 import { DropItemManager } from '../entities/DropItem';
 import { MonsterManager } from '../entities/MonsterManager';
 import { Player } from '../entities/Player';
@@ -24,7 +26,7 @@ import {
   addConsumableToSlots,
   consumeQuickSlot,
   createInitialPlayerState,
-  recalculatePlayerStats,
+  equipRpgGear,
 } from '../systems/EquipmentSystem';
 import { ItemGlowSystem } from '../systems/ItemGlowSystem';
 import { LightingSystem } from '../systems/LightingSystem';
@@ -34,13 +36,17 @@ import { saveSystem } from '../systems/SaveSystem';
 import { TimerSystem } from '../systems/TimerSystem';
 import {
   BlockId,
+  type BossId,
   type CharacterId,
+  type CorpseRecord,
   type EndingId,
   type ItemId,
   type MonsterKind,
   type PlayerState,
+  type RolledGearItem,
   type RunStats,
 } from '../types';
+import type { BranchChoice } from '../ui/BranchModal';
 import { DebugPanel } from '../ui/DebugPanel';
 import { MobileGamepad } from '../ui/MobileGamepad';
 import { eventBus } from '../utils/eventBus';
@@ -86,6 +92,7 @@ export class GameScene extends Phaser.Scene {
   private lightRenderer!: LightRenderer;
   private itemGlow!: ItemGlowSystem;
   private monsters!: MonsterManager;
+  private bosses!: BossManager;
   private player!: Player;
   private playerState!: PlayerState;
   private physicsSys!: PhysicsSystem;
@@ -114,6 +121,7 @@ export class GameScene extends Phaser.Scene {
 
   private paused = false;
   private inventoryOpen = false;
+  private branchOpen = false;
   private shownFallTip = false;
   private logoStage: LogoStage = 'waiting';
   private armedGasPockets: ArmedGasPocket[] = [];
@@ -122,6 +130,20 @@ export class GameScene extends Phaser.Scene {
   private ended = false;
   private dying = false;
   private impacting = false;
+  private inExplosion = false;
+  private vampiricBossCooldown = 0;
+  private frenzyTickAcc = 0;
+  private spawnedBehemoth = false;
+  private spawnedEarthCore = false;
+  private act2HazardTimer = 3.5;
+  private runBossesDefeated: BossId[] = [];
+  private corpseVisual: {
+    record: CorpseRecord;
+    sprite: Phaser.GameObjects.Sprite;
+    glow: Phaser.GameObjects.Arc;
+    wx: number;
+    wy: number;
+  } | null = null;
   private pendingActions: Set<string> = new Set();
   private keydownCleanups: (() => void)[] = [];
   private currentLayerId = 'intro';
@@ -155,6 +177,7 @@ export class GameScene extends Phaser.Scene {
     this.rng = new SeededRandom(seed);
     this.paused = false;
     this.inventoryOpen = false;
+    this.branchOpen = false;
     this.shownFallTip = false;
     this.logoStage = 'waiting';
     this.armedGasPockets = [];
@@ -163,6 +186,14 @@ export class GameScene extends Phaser.Scene {
     this.ended = false;
     this.dying = false;
     this.impacting = false;
+    this.inExplosion = false;
+    this.vampiricBossCooldown = 0;
+    this.frenzyTickAcc = 0;
+    this.spawnedBehemoth = false;
+    this.spawnedEarthCore = false;
+    this.act2HazardTimer = 3.5;
+    this.runBossesDefeated = [];
+    this.corpseVisual = null;
     this.pendingActions.clear();
     this.keydownCleanups = [];
     this.currentLayerId = 'intro';
@@ -194,6 +225,7 @@ export class GameScene extends Phaser.Scene {
         eventBus.emit('settings:changed', undefined);
       },
       onCloseInventory: () => this.toggleInventory(false),
+      onBranchSelect: (choice) => this.handleBranchChoice(choice),
     });
 
     // 시스템 초기화
@@ -210,6 +242,7 @@ export class GameScene extends Phaser.Scene {
     this.lightRenderer = new LightRenderer(this);
     this.itemGlow = new ItemGlowSystem(this, this.world);
     this.monsters = new MonsterManager(this, this.world);
+    this.bosses = new BossManager(this, this.world);
     this.drops = new DropItemManager(this, this.world);
     this.physicsSys = new PhysicsSystem(this.world);
     this.miningSys = new MiningSystem(this, this.world, this.terrain, this.audio, this.particles);
@@ -232,6 +265,20 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.startFollow(this.player.container, true, 0.14, 0.14);
     this.cameras.main.setRoundPixels(true);
     this.cameras.main.centerOn(this.player.x, this.player.y + 40);
+
+    // 전 판 시체 회수 오브젝트 스폰 (깜빡이는 헤드램프 + 죽은 생존자)
+    const savedCorpse = saveSystem.getData().lastCorpse;
+    if (savedCorpse) {
+      const cwx = savedCorpse.tx * TILE_SIZE + 16;
+      const cwy = (12 + savedCorpse.depth) * TILE_SIZE + 16;
+      const tex = `player_${savedCorpse.characterId}`;
+      const cs = this.add.sprite(cwx, cwy, tex, 15).setDepth(27).setTint(0x94a3b8);
+      const cg = this.add
+        .circle(cwx, cwy - 4, 18, 0xffd66b, 0.45)
+        .setDepth(28)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      this.corpseVisual = { record: savedCorpse, sprite: cs, glow: cg, wx: cwx, wy: cwy };
+    }
 
     // 초기 가시 청크 즉시 마운트
     const wv = this.cameras.main.worldView;
@@ -381,6 +428,31 @@ export class GameScene extends Phaser.Scene {
       spawnMonster: (kind) => {
         this.monsters.debugSpawnNear(kind, this.player.x, this.player.y);
       },
+      spawnBoss: (id) => {
+        if (id === 'fallout_behemoth') {
+          this.playerState.actMode = 'ascent';
+          this.spawnedBehemoth = true;
+          this.teleportToDepth(0);
+          this.bosses.spawnBoss('fallout_behemoth', this.player.x + 150, this.player.y - 16);
+        } else if (id === 'earth_core') {
+          this.playerState.actMode = 'core_rush';
+          this.spawnedEarthCore = true;
+          this.teleportToDepth(1996);
+          this.bosses.spawnBoss('earth_core', this.player.x + 120, (12 + 1994) * TILE_SIZE);
+        } else {
+          this.bosses.spawnBoss('mole_king', this.player.x + 140, this.player.y - 10);
+        }
+        eventBus.emit('toast:show', { text: `[DEV] 보스 스폰: ${id}`, color: '#ff456a', duration: 2.0 });
+      },
+      triggerBranchModal: () => {
+        this.teleportToDepth(998);
+        this.openBranchModal();
+      },
+      giveMythicGear: () => {
+        const base = BOSS_REWARD_POOL[this.rng.int(0, BOSS_REWARD_POOL.length - 1)];
+        const rolled = rollRpgGear(this.rng, base, Math.max(1000, this.playerState.depth), 'mythic');
+        if (rolled) this.grantItem(rolled.baseItemId, 1, rolled);
+      },
       giveItem: (id, count) => this.grantItem(id, count),
       nextHelmet: () => {
         const idx = HELMET_ORDER.indexOf(this.playerState.helmetId);
@@ -485,6 +557,12 @@ export class GameScene extends Phaser.Scene {
     this.lightRenderer?.destroy();
     this.itemGlow?.destroy();
     this.monsters?.destroy();
+    this.bosses?.destroy();
+    if (this.corpseVisual) {
+      this.corpseVisual.sprite.destroy();
+      this.corpseVisual.glow.destroy();
+      this.corpseVisual = null;
+    }
     this.drops?.destroy();
     for (const gp of this.armedGasPockets) gp.gfx.destroy();
     this.armedGasPockets = [];
@@ -503,6 +581,20 @@ export class GameScene extends Phaser.Scene {
     const def = BLOCK_DEFS[res.blockId];
     this.runStats.blocksMined += 1;
     this.playerState.gold += def.goldValue;
+    this.playerState.frenzyIdleTimer = 0;
+
+    // RPG 접두사 [폭렬의]: 10블록 파괴마다 무료 3×3 자동 폭파 (폭발 재귀 방지!)
+    if (!this.inExplosion && hasAffix(this.playerState, 'explosive')) {
+      this.playerState.blocksSinceBlast += 1;
+      if (this.playerState.blocksSinceBlast >= 10) {
+        this.playerState.blocksSinceBlast = 0;
+        this.time.delayedCall(0, () => {
+          if (!this.ended && !this.dying) {
+            this.explodeAt(res.tx, res.ty, 1, false, true);
+          }
+        });
+      }
+    }
 
     if (this.playerState.equippedGear.includes('overheat_core')) {
       this.playerState.comboCount += 1;
@@ -564,6 +656,12 @@ export class GameScene extends Phaser.Scene {
 
   private onMonsterKilled(x: number, y: number, kind: MonsterKind): void {
     this.particles.emitBlockChips(x, y, kind === 'mole' ? 0x9c735b : kind === 'bat' ? 0x7c3aed : 0xff1f44, 10);
+    // [흡혈의] 접두사: 처치 시 체력 +12, 시간 +4초
+    if (hasAffix(this.playerState, 'vampiric')) {
+      this.playerState.hp = Math.min(this.playerState.maxHp, this.playerState.hp + 12);
+      if (this.playerState.actMode === 'descent') this.timerSys.addTime(4);
+      this.particles.emitSparkles(this.player.x, this.player.y, 0xff456a, 8);
+    }
     if (kind === 'mole') {
       this.drops.spawn(x, y, 'mole_meat', 1);
       eventBus.emit('toast:show', {
@@ -579,7 +677,50 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private grantItem(itemId: ItemId, count = 1): void {
+  private onBossDefeated(bossId: BossId, kx: number, ky: number): void {
+    this.audio.playExplosion(true);
+    this.particles.emitExplosion(kx, ky, 2);
+    saveSystem.recordBossDefeat(bossId);
+    if (!this.runBossesDefeated.includes(bossId)) this.runBossesDefeated.push(bossId);
+    if (!saveSystem.getSettings().reduceShake) {
+      this.cameras.main.shake(420, 0.015);
+    }
+
+    if (bossId === 'mole_king') {
+      const base = BOSS_REWARD_POOL[this.rng.int(0, BOSS_REWARD_POOL.length - 1)];
+      const legend = rollRpgGear(this.rng, base, Math.max(400, this.playerState.depth), 'legendary');
+      if (legend) this.drops.spawn(kx, ky, legend.baseItemId, 1, legend);
+      this.drops.spawn(kx - 16, ky, 'mole_meat', 3);
+      if (this.playerState.actMode === 'descent') this.timerSys.addTime(20);
+      eventBus.emit('toast:show', {
+        text: '★ 거대 왕두더지 격파! ★',
+        subText: '전설 RPG 장비 + 두더지 고기 x3 + 시간 +20초!',
+        color: '#ffd66b',
+        duration: 4.0,
+      });
+    } else if (bossId === 'fallout_behemoth') {
+      eventBus.emit('toast:show', {
+        text: '★ 방사능 거수 격파! ★',
+        subText: '잿빛 하늘을 되찾았다! 전리품 전량 저장!',
+        color: '#4ade80',
+        duration: 3.5,
+      });
+      this.impacting = true;
+      this.time.delayedCall(1200, () => this.finishRun('new_civilization'));
+    } else if (bossId === 'earth_core') {
+      eventBus.emit('toast:show', {
+        text: '★ 지구의 핵 분쇄 완료! ★',
+        subText: '핵미사일보다 내가 먼저 지구를 끝냈다!',
+        color: '#ffd66b',
+        duration: 3.5,
+      });
+      this.impacting = true;
+      this.cameras.main.flash(900, 255, 240, 190);
+      this.time.delayedCall(1300, () => this.finishRun('earth_escape'));
+    }
+  }
+
+  private grantItem(itemId: ItemId, count = 1, preRolled?: RolledGearItem): void {
     const def = ITEM_DEFS[itemId];
     if (!def) return;
     const isNewDiscovery = saveSystem.discoverItem(itemId);
@@ -606,66 +747,36 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
-    if (def.category === 'pickaxe') {
-      const curIdx = PICKAXE_ORDER.indexOf(this.playerState.pickaxeId);
-      const newIdx = PICKAXE_ORDER.indexOf(itemId);
-      if (newIdx > curIdx) {
-        this.playerState.pickaxeId = itemId;
-        this.player.setPickaxe(itemId);
-        recalculatePlayerStats(this.playerState);
-        this.audio.playEquip();
-        this.particles.emitSparkles(this.player.x, this.player.y, 0xffd66b, 14);
-        eventBus.emit('toast:show', {
-          text: `${def.name} 장착!`,
-          subText: `${RARITY_NAMES[def.rarity]} · ${def.description}`,
-          color: RARITY_COLORS[def.rarity],
-          duration: 3.2,
-        });
-      } else {
-        this.audio.playPickup(false);
-      }
-      return;
-    }
-
-    if (def.category === 'helmet') {
-      const curIdx = HELMET_ORDER.indexOf(this.playerState.helmetId);
-      const newIdx = HELMET_ORDER.indexOf(itemId);
-      if (newIdx > curIdx) {
+    // RPG 6슬롯 + 랜덤 접두사 장비 처리
+    const slot = getGearSlotForItem(itemId);
+    if (slot) {
+      const rolled = preRolled ?? rollRpgGear(this.rng, itemId, this.playerState.depth);
+      if (rolled) {
         const oldVis = Math.round(this.playerState.targetVisionRadius);
-        this.playerState.helmetId = itemId;
-        this.player.setHelmet(itemId);
-        recalculatePlayerStats(this.playerState);
+        const res = equipRpgGear(this.playerState, rolled);
+        this.player.setPickaxe(this.playerState.pickaxeId);
+        this.player.setHelmet(this.playerState.helmetId);
         const diff = Math.round(this.playerState.targetVisionRadius - oldVis);
         this.audio.playEquip();
-        this.player.triggerCelebrate();
-        this.particles.emitSparkles(this.player.x, this.player.y - 8, 0x38bdf8, 18);
+        if (slot === 'helmet' && res.equipped) this.player.triggerCelebrate();
+        this.particles.emitSparkles(
+          this.player.x,
+          this.player.y,
+          Phaser.Display.Color.HexStringToColor(RARITY_COLORS[rolled.rarity]).color,
+          res.equipped ? 16 : 8
+        );
         eventBus.emit('toast:show', {
-          text: `${def.name} 획득!`,
-          subText: `시야 범위 +${Math.max(1, diff)} · ${def.description}`,
-          color: RARITY_COLORS[def.rarity],
-          duration: 3.4,
+          text: `${rolled.displayName}${res.equipped ? ' 장착!' : ' (가방 보관)'}${isNewDiscovery ? ' [NEW]' : ''}`,
+          subText: `${RARITY_NAMES[rolled.rarity]}${diff > 0 ? ` · 시야 +${diff}` : ''} · 전투력 ${rolled.powerScore}`,
+          color: RARITY_COLORS[rolled.rarity],
+          duration: 3.2,
         });
-      } else {
-        this.audio.playPickup(false);
+        this.uiScene.refreshLayout();
+        return;
       }
-      return;
     }
 
-    if (!this.playerState.equippedGear.includes(itemId)) {
-      this.playerState.equippedGear.push(itemId);
-      recalculatePlayerStats(this.playerState);
-      this.audio.playEquip();
-      this.particles.emitSparkles(this.player.x, this.player.y, 0x4ade80, 14);
-      eventBus.emit('toast:show', {
-        text: `${def.name} 획득!${isNewDiscovery ? ' [NEW]' : ''}`,
-        subText: def.description,
-        color: RARITY_COLORS[def.rarity],
-        duration: 3.2,
-      });
-      this.uiScene.refreshLayout();
-    } else {
-      this.audio.playPickup(false);
-    }
+    this.audio.playPickup(false);
   }
 
   private useSelectedItem(target: { worldX: number; worldY: number }): void {
@@ -767,7 +878,7 @@ export class GameScene extends Phaser.Scene {
     this.armedGasPockets.push({ tx, ty, timer: delay, tickTimer: 0.16, gfx });
   }
 
-  private explodeAt(cx: number, cy: number, radius: number, fromGas = false): void {
+  private explodeAt(cx: number, cy: number, radius: number, fromGas = false, fromAutoBlast = false): void {
     const safeY = Math.max(1, Math.min(WORLD_HEIGHT - 2, cy));
     this.audio.playExplosion(radius >= 2);
     this.particles.emitExplosion(cx * TILE_SIZE + 16, safeY * TILE_SIZE + 16, radius);
@@ -775,6 +886,8 @@ export class GameScene extends Phaser.Scene {
       this.cameras.main.shake(radius >= 2 ? 280 : 150, radius >= 2 ? 0.011 : 0.006);
     }
 
+    const prevExpl = this.inExplosion;
+    this.inExplosion = true;
     for (let dy = -radius; dy <= radius; dy++) {
       for (let dx = -radius; dx <= radius; dx++) {
         const tx = cx + dx;
@@ -786,6 +899,20 @@ export class GameScene extends Phaser.Scene {
           continue;
         }
         this.miningSys.breakTile(tx, ty, (r) => this.onBlockBroken(r), this.playerState.comboCount);
+      }
+    }
+    this.inExplosion = prevExpl;
+
+    // 보스 폭파 피해 (다이너마이트/운석 강타/폭렬 접두사!)
+    if (!fromAutoBlast || radius >= 1) {
+      const bRes = this.bosses.damageBoss(
+        radius >= 2 ? 68 : 34,
+        cx * TILE_SIZE + 16,
+        safeY * TILE_SIZE + 16,
+        (radius + 1.2) * TILE_SIZE
+      );
+      if (bRes.hit && bRes.killed && bRes.bossId) {
+        this.onBossDefeated(bRes.bossId, bRes.x ?? this.player.x, bRes.y ?? this.player.y);
       }
     }
 
@@ -808,20 +935,93 @@ export class GameScene extends Phaser.Scene {
     this.audio.stopAmbience();
     this.audio.playHurt();
     this.player.setDead();
+    this.triggerDeathXRayReveal();
     if (!saveSystem.getSettings().reduceShake) {
       this.cameras.main.shake(220, 0.008);
     }
-    this.time.delayedCall(480, () => {
+    this.time.delayedCall(1100, () => {
       this.finishRun('tombstone');
     });
   }
 
+  /** 사망 직전 1초간 전체 조명 X-Ray로 근처 놓친 아이템 & 남은 거리 공개 */
+  private triggerDeathXRayReveal(): void {
+    this.lighting.fullbright = true;
+    const ptx = Math.floor(this.player.x / TILE_SIZE);
+    const pty = Math.floor(this.player.y / TILE_SIZE);
+    let nearest: { dist: number; itemId: ItemId } | null = null;
+    for (const spot of this.world.hiddenItems.values()) {
+      const d = Math.hypot(spot.tx - ptx, spot.ty - pty);
+      if (d < 18 && (!nearest || d < nearest.dist)) {
+        nearest = { dist: Math.round(d), itemId: spot.itemId };
+      }
+    }
+    const remM = Math.max(0, TARGET_DEPTH - this.playerState.depth);
+    eventBus.emit('toast:show', {
+      text: nearest
+        ? `X-RAY: ${nearest.dist}블록 옆에 【${ITEM_DEFS[nearest.itemId].name}】이(가) 있었다!`
+        : `1,000m까지 단 ${remM}m 남았었다...`,
+      subText: this.playerState.runLootBag.length > 0 ? '최고 장비 1개가 다음 판 시체에 남습니다!' : undefined,
+      color: '#ff456a',
+      duration: 2.8,
+    });
+  }
+
+  private openBranchModal(): void {
+    if (this.branchOpen || this.ended) return;
+    this.branchOpen = true;
+    this.impacting = false;
+    this.input.keyboard?.resetKeys();
+    this.mobileGamepad?.setGameplayVisible(false);
+    this.uiScene.openBranchModal(this.playerState.runLootBag.length);
+  }
+
+  private handleBranchChoice(choice: BranchChoice): void {
+    this.branchOpen = false;
+    if (choice === 'stay') {
+      this.finishRun('survivor');
+      return;
+    }
+
+    if (choice === 'ascent') {
+      this.playerState.actMode = 'ascent';
+      this.timerSys.freeze(9999);
+      this.act2HazardTimer = 3.0;
+      eventBus.emit('toast:show', {
+        text: '▲ 지상으로 역주행 시작!',
+        subText: '0m에 도달해 『방사능 거수』를 격파하라!',
+        color: '#4ade80',
+        duration: 4.0,
+      });
+      this.uiScene.refreshLayout();
+      return;
+    }
+
+    // core_rush (1,000m → 2,000m)
+    this.playerState.actMode = 'core_rush';
+    this.timerSys.freeze(9999);
+    const ptx = Math.floor(this.player.x / TILE_SIZE);
+    const pty = Math.floor(this.player.y / TILE_SIZE);
+    for (let dy = 0; dy <= 4; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        this.terrain.setTile(ptx + dx, pty + dy, BlockId.AIR);
+      }
+    }
+    eventBus.emit('toast:show', {
+      text: '▼ 지구 맨틀 돌파 개시!',
+      subText: '2,000m 『지구의 핵』을 직접 부숴라!',
+      color: '#ff456a',
+      duration: 4.2,
+    });
+    this.uiScene.refreshLayout();
+  }
+
   private triggerVictoryMonologue(): void {
-    if (this.impacting || this.ended) return;
+    if (this.impacting || this.ended || this.branchOpen) return;
     this.impacting = true;
     this.audio.stopAmbience();
     this.cutsceneScene.playImpact(
-      () => this.finishRun('survivor'),
+      () => this.openBranchModal(),
       true,
       this.playerState.characterId
     );
@@ -830,6 +1030,28 @@ export class GameScene extends Phaser.Scene {
   private finishRun(endingId: EndingId): void {
     if (this.ended) return;
     this.ended = true;
+
+    let extractedItems: RolledGearItem[] = [];
+    let corpseLostItem: RolledGearItem | null = null;
+    const bagSorted = [...this.playerState.runLootBag].sort((a, b) => b.powerScore - a.powerScore);
+
+    if (endingId === 'survivor') {
+      // 분기①: 최대 2개 보관 + 정착민 카운트 +1
+      extractedItems = saveSystem.addToStash(bagSorted.slice(0, 2));
+      saveSystem.incrementCampSurvivors();
+    } else if (endingId === 'new_civilization' || endingId === 'earth_escape') {
+      // 분기②·③: 전리품 전량 영구 보관!
+      extractedItems = saveSystem.addToStash(bagSorted);
+    } else if (bagSorted.length > 0) {
+      // 중도 사망/타임오버: 최고 장비 1개를 다음 판 시체에 남김
+      corpseLostItem = bagSorted[0];
+      saveSystem.setLastCorpse({
+        tx: Math.floor(this.player.x / TILE_SIZE),
+        depth: Math.max(8, Math.min(TARGET_DEPTH - 5, this.playerState.depth)),
+        characterId: this.playerState.characterId,
+        item: corpseLostItem,
+      });
+    }
 
     const stats: RunStats = {
       endingId,
@@ -845,6 +1067,9 @@ export class GameScene extends Phaser.Scene {
       isNewBestDepth: false,
       isNewBestTime: false,
       seed: this.world.seed,
+      extractedItems,
+      bossesDefeated: [...this.runBossesDefeated],
+      corpseLostItem,
     };
 
     const records = saveSystem.recordRunEnd(stats);
@@ -938,10 +1163,10 @@ export class GameScene extends Phaser.Scene {
     this.debugPanel?.update(dt);
 
     const uiBlocking =
-      this.paused || this.inventoryOpen || this.ended || this.dying || this.impacting;
+      this.paused || this.inventoryOpen || this.branchOpen || this.ended || this.dying || this.impacting;
     this.mobileGamepad?.setGameplayVisible(!uiBlocking);
 
-    if (this.paused || this.inventoryOpen || this.ended) return;
+    if (this.paused || this.inventoryOpen || this.branchOpen || this.ended) return;
 
     if (this.hitstopTimer > 0) {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
@@ -1003,20 +1228,58 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // 타이머 & 컷신
-    const tRes = this.timerSys.update(dt);
-    if (tRes.milestoneTriggered) {
-      eventBus.emit('cutscene:trigger', { id: tRes.milestoneTriggered });
+    // 타이머 & 컷신 (Act 1 descent 상태에서만 핵 타이머 진행!)
+    if (this.playerState.actMode === 'descent') {
+      const tRes = this.timerSys.update(dt);
+      if (tRes.milestoneTriggered) {
+        eventBus.emit('cutscene:trigger', { id: tRes.milestoneTriggered });
+      }
+      if (tRes.expired) {
+        this.impacting = true;
+        const reached = this.playerState.depth >= TARGET_DEPTH - 10;
+        if (!reached) this.triggerDeathXRayReveal();
+        this.cutsceneScene.playImpact(
+          () => (reached ? this.openBranchModal() : this.finishRun('too_late')),
+          reached,
+          this.playerState.characterId
+        );
+        return;
+      }
     }
-    if (tRes.expired) {
-      this.impacting = true;
-      const reached = this.playerState.depth >= TARGET_DEPTH - 10;
-      this.cutsceneScene.playImpact(
-        () => this.finishRun(reached ? 'survivor' : 'too_late'),
-        reached,
-        this.playerState.characterId
-      );
-      return;
+
+    // [광기의] 접두사: 2.8초간 미채굴 시 초당 HP -2
+    if (hasAffix(this.playerState, 'frenzy') && this.playerState.depth >= 5) {
+      this.playerState.frenzyIdleTimer += dt;
+      if (this.playerState.frenzyIdleTimer > 2.8) {
+        this.frenzyTickAcc += dt;
+        if (this.frenzyTickAcc >= 1.0) {
+          this.frenzyTickAcc = 0;
+          if (this.playerState.hp > 1) {
+            this.playerState.hp = Math.max(1, this.playerState.hp - 2);
+          }
+        }
+      }
+    }
+
+    if (this.vampiricBossCooldown > 0) this.vampiricBossCooldown -= dt;
+
+    // 전 판 시체 회수 감지
+    if (this.corpseVisual) {
+      this.corpseVisual.glow.setAlpha(0.28 + Math.sin(this.timerSys.elapsed * 8) * 0.22);
+      if (Math.hypot(this.player.x - this.corpseVisual.wx, this.player.y - this.corpseVisual.wy) < 68) {
+        const rec = this.corpseVisual.record;
+        this.corpseVisual.sprite.destroy();
+        this.corpseVisual.glow.destroy();
+        this.corpseVisual = null;
+        saveSystem.setLastCorpse(null);
+        this.grantItem(rec.item.baseItemId, 1, rec.item);
+        eventBus.emit('toast:show', {
+          text: '★ 전 판의 시체에서 유품 회수! ★',
+          subText: rec.item.displayName,
+          color: '#ffd66b',
+          duration: 3.5,
+        });
+      }
     }
 
     // 시야 트윈 & 버프
@@ -1061,6 +1324,13 @@ export class GameScene extends Phaser.Scene {
       this.audio.playLand();
       this.player.triggerLand();
       this.particles.emitDust(this.player.x, this.player.y + 13, 0xb8a898, 4);
+      // [운석의] 접두사: 5블록 이상 낙하 착지 시 3×3 지면 분쇄!
+      if (moveRes.fallBlocks >= 5 && hasAffix(this.playerState, 'meteor')) {
+        const mtx = Math.floor(this.player.x / TILE_SIZE);
+        const mty = Math.floor((this.player.y + 20) / TILE_SIZE);
+        this.explodeAt(mtx, mty, 1, false, true);
+        eventBus.emit('toast:show', { text: '★ 운석 강타! ★', color: '#ffd66b', duration: 1.4 });
+      }
     }
 
     this.damageSys.update(dt, this.playerState);
@@ -1135,10 +1405,62 @@ export class GameScene extends Phaser.Scene {
       });
     }
 
-    // 1,000m 도달 시 핵 폭발 + 주인공 독백 엔딩!
-    if (depth >= TARGET_DEPTH) {
+    // 1,000m 도달 시 핵 폭발 + 주인공 독백 → 3갈래 분기 모달!
+    if (depth >= TARGET_DEPTH && this.playerState.actMode === 'descent') {
       this.triggerVictoryMonologue();
       return;
+    }
+
+    // 보스 자동 출현 트리거
+    if (
+      this.playerState.actMode === 'descent' &&
+      !this.bosses.hasSpawnedMoleKing() &&
+      depth >= 150 &&
+      depth <= 235
+    ) {
+      this.bosses.spawnBoss('mole_king', this.player.x + 150, this.player.y - 12);
+      eventBus.emit('toast:show', {
+        text: '⚠ 보스 출현: 거대 왕두더지!',
+        subText: '격파 시 전설 랜덤 장비 + 시간 +20초 (회피 가능)',
+        color: '#ff8c32',
+        duration: 3.6,
+      });
+    } else if (
+      this.playerState.actMode === 'ascent' &&
+      !this.spawnedBehemoth &&
+      depth <= 12
+    ) {
+      this.spawnedBehemoth = true;
+      this.bosses.spawnBoss('fallout_behemoth', this.player.x + 160, 12 * TILE_SIZE - 26);
+      eventBus.emit('toast:show', {
+        text: '⚠ 보스 출현: 방사능 거수!',
+        subText: '점프로 충격파를 피하며 격파하라!',
+        color: '#4ade80',
+        duration: 3.8,
+      });
+    } else if (
+      this.playerState.actMode === 'core_rush' &&
+      !this.spawnedEarthCore &&
+      depth >= 1965
+    ) {
+      this.spawnedEarthCore = true;
+      const arenaCenterTx = Math.floor(this.player.x / TILE_SIZE);
+      this.bosses.spawnBoss('earth_core', arenaCenterTx * TILE_SIZE + 120, (12 + 1994) * TILE_SIZE);
+      eventBus.emit('toast:show', {
+        text: '⚠ 최종 보스: 지구의 핵!',
+        subText: '곡괭이와 다이너마이트로 행성의 심장을 부숴라!',
+        color: '#ff456a',
+        duration: 4.0,
+      });
+    }
+
+    // Act 2 역주행(ascent) 방사능 환경 압박
+    if (this.playerState.actMode === 'ascent' && depth > 12) {
+      this.act2HazardTimer -= dt;
+      if (this.act2HazardTimer <= 0) {
+        this.act2HazardTimer = 6.5;
+        this.spawnFallingRock();
+      }
     }
 
     const layer = getLayerByDepth(depth);
@@ -1187,13 +1509,30 @@ export class GameScene extends Phaser.Scene {
       this.cameras.main.shake(50, mineRes.hitShake);
     }
     if (mineRes.justSwung) {
+      const dmgVal = Math.max(1, Math.ceil(this.playerState.miningPower / 2));
       this.monsters.handlePlayerSwing(
         this.player.x,
         this.player.y,
         this.miningSys.aimAngle,
-        Math.max(1, Math.ceil(this.playerState.miningPower / 2)),
+        dmgVal,
         (kx, ky, kind) => this.onMonsterKilled(kx, ky, kind)
       );
+      const bossHitX = this.player.x + Math.cos(this.miningSys.aimAngle) * 32;
+      const bossHitY = this.player.y + Math.sin(this.miningSys.aimAngle) * 32;
+      const bRes = this.bosses.damageBoss(6 + this.playerState.miningPower * 3, bossHitX, bossHitY, 52);
+      if (bRes.hit) {
+        this.audio.playHit('metal');
+        this.particles.emitBlockChips(bRes.x ?? bossHitX, bRes.y ?? bossHitY, 0xffd66b, 6);
+        this.hitstopTimer = 0.022;
+        if (hasAffix(this.playerState, 'vampiric') && this.vampiricBossCooldown <= 0) {
+          this.vampiricBossCooldown = 1.5;
+          this.playerState.hp = Math.min(this.playerState.maxHp, this.playerState.hp + 12);
+          if (this.playerState.actMode === 'descent') this.timerSys.addTime(4);
+        }
+        if (bRes.killed && bRes.bossId) {
+          this.onBossDefeated(bRes.bossId, bRes.x ?? this.player.x, bRes.y ?? this.player.y);
+        }
+      }
     }
 
     // 몬스터 업데이트 (두더지 / 박쥐 / 최심층 괴물)
@@ -1209,9 +1548,34 @@ export class GameScene extends Phaser.Scene {
       }
     });
 
+    // 보스 AI 업데이트
+    this.bosses.update(
+      dt,
+      this.player.x,
+      this.player.y,
+      (rawDmg, knockX) => {
+        const dmg = this.damageSys.applyDamage(this.playerState, rawDmg, 'trap');
+        if (dmg.applied > 0) {
+          this.audio.playHurt();
+          this.player.hurtTimer = 0.28;
+          this.player.vx = knockX;
+          this.player.vy = -165;
+          if (!saveSystem.getSettings().reduceShake) this.cameras.main.shake(160, 0.009);
+          if (dmg.died) this.triggerDeath();
+        }
+      },
+      (tx, ty) => {
+        this.terrain.setTile(tx, ty, BlockId.AIR);
+        this.particles.emitBlockChips(tx * TILE_SIZE + 16, ty * TILE_SIZE + 16, 0x8d6e63, 4);
+      },
+      (kind, wx, wy) => {
+        this.monsters.debugSpawnNear(kind, wx - 96, wy);
+      }
+    );
+
     this.player.updateVisual(dt, this.miningSys.aimAngle, mineRes.isMining);
     this.player.setInvulnFlash(this.playerState.invulnTimer > 0);
-    this.drops.update(dt, this.player.x, this.player.y, (id, cnt) => this.grantItem(id, cnt));
+    this.drops.update(dt, this.player.x, this.player.y, (id, cnt, rg) => this.grantItem(id, cnt, rg));
     this.mobileGamepad?.updateHudState({
       lightOn: this.playerState.lightEnabled,
     });
@@ -1238,7 +1602,10 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    const dangerRatio = Math.max(0, Math.min(1, 1 - this.timerSys.remaining / 270));
+    const dangerRatio =
+      this.playerState.actMode !== 'descent'
+        ? 1.0
+        : Math.max(0, Math.min(1, 1 - this.timerSys.remaining / 270));
     this.audio.updateAmbience(dt, layer.id, dangerRatio);
     this.updateEscalation(dt, dangerRatio);
 
@@ -1276,6 +1643,7 @@ export class GameScene extends Phaser.Scene {
       layerName: layer.name,
       nowSec: this.timerSys.elapsed,
       dangerRatio,
+      boss: this.bosses.getActiveBoss(),
     });
   }
 

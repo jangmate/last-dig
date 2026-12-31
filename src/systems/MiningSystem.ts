@@ -1,4 +1,5 @@
 import { TILE_SIZE } from '../config';
+import { hasAffix } from '../data/affixes';
 import { BALANCE } from '../data/balance';
 import { BLOCK_DEFS, isBlockBreakable } from '../data/blocks';
 import { PICKAXE_DEFS } from '../data/equipment';
@@ -173,7 +174,7 @@ export class MiningSystem {
     this.meleeCooldown = Math.max(0, this.meleeCooldown - dt);
 
     const pick = PICKAXE_DEFS[state.pickaxeId] ?? PICKAXE_DEFS.old_pickaxe;
-    const reach = BALANCE.mining.baseReachTiles + pick.rangeBonus;
+    const reach = BALANCE.mining.baseReachTiles + pick.rangeBonus + state.reachBonus;
 
     this.aimAngle = Math.atan2(pointerWorldY - playerY, pointerWorldX - playerX);
 
@@ -264,10 +265,12 @@ export class MiningSystem {
         ? 1.35
         : 1 + Math.min(0.25, state.comboCount * 0.025)
       : 1.0;
+    const berserkMult = hasAffix(state, 'berserk') && state.hp <= 40 ? 1.75 : 1.0;
     const buffMult =
       (state.buffs.some((b) => b.id === 'energy_drink') ? 1.5 : 1.0) *
       (state.buffs.some((b) => b.id === 'golden_mole') ? 3.2 : 1.0) *
-      comboMult;
+      comboMult *
+      berserkMult;
     const totalSpeed = state.miningSpeed * buffMult;
     const needed = Math.max(0.04, def.miningTime / totalSpeed);
 

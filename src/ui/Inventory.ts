@@ -1,4 +1,5 @@
 import { PIXEL_FONT, RARITY_COLORS } from '../config';
+import { AFFIX_DEFS, GEAR_SLOT_LABELS, GEAR_SLOT_ORDER } from '../data/affixes';
 import { ITEM_DEFS } from '../data/items';
 import { getLayerByDepth } from '../data/layers';
 import type { ItemId, PlayerState } from '../types';
@@ -82,67 +83,69 @@ export class InventoryUI {
   refresh(state: PlayerState): void {
     this.content.removeAll(true);
 
-    const pick = ITEM_DEFS[state.pickaxeId];
-    const hat = ITEM_DEFS[state.helmetId];
     const layer = getLayerByDepth(state.depth);
 
     this.content.add(
-      this.scene.add.text(0, 0, '■ 장착 장비', {
+      this.scene.add.text(0, 0, `■ RPG 6슬롯 장비 (신규 전리품 ${state.runLootBag.length}개)`, {
         fontFamily: PIXEL_FONT,
         fontSize: '12px',
         color: '#38bdf8',
       })
     );
 
-    const equipLines: { label: string; color: string }[] = [
-      { label: `굴착 장비: ${pick.name}`, color: RARITY_COLORS[pick.rarity] },
-      { label: `시야 장비: ${hat.name}`, color: RARITY_COLORS[hat.rarity] },
-      {
-        label: `시야 ${state.targetVisionRadius.toFixed(1)}블록 / 채굴 속도 x${state.miningSpeed.toFixed(2)}`,
-        color: '#cbd5e1',
-      },
-      {
-        label: `퀵슬롯 수납: ${state.maxQuickSlots}칸 ${state.maxQuickSlots >= 5 ? '(벨트 장착됨)' : '(벨트로 +2칸)'}`,
-        color: '#ffd66b',
-      },
-    ];
-    equipLines.forEach((line, i) => {
-      this.content.add(
-        this.scene.add.text(4, 24 + i * 21, line.label, {
-          fontFamily: PIXEL_FONT,
-          fontSize: '11px',
-          color: line.color,
-        })
-      );
+    GEAR_SLOT_ORDER.forEach((slot, i) => {
+      const sy = 24 + i * 42;
+      const g = state.rpgSlots[slot];
+      if (g) {
+        this.content.add([
+          this.scene.add.text(
+            4,
+            sy,
+            `[${GEAR_SLOT_LABELS[slot]}] ${g.displayName}${g.fromStash ? ' (창고)' : ''}`,
+            {
+              fontFamily: PIXEL_FONT,
+              fontSize: '10px',
+              color: RARITY_COLORS[g.rarity],
+              wordWrap: { width: 298, useAdvancedWrap: true },
+            }
+          ),
+          this.scene.add.text(
+            10,
+            sy + 15,
+            g.affixes.length > 0
+              ? g.affixes.map((a) => AFFIX_DEFS[a].shortDesc).join(' · ')
+              : ITEM_DEFS[g.baseItemId].description,
+            {
+              fontFamily: PIXEL_FONT,
+              fontSize: '8.5px',
+              color: '#94a3b8',
+              wordWrap: { width: 290, useAdvancedWrap: true },
+            }
+          ),
+        ]);
+      } else {
+        this.content.add(
+          this.scene.add.text(4, sy + 4, `[${GEAR_SLOT_LABELS[slot]}] 비어 있음`, {
+            fontFamily: PIXEL_FONT,
+            fontSize: '10px',
+            color: '#475569',
+          })
+        );
+      }
     });
 
     this.content.add(
-      this.scene.add.text(0, 126, '■ 보유 보조 장비', {
-        fontFamily: PIXEL_FONT,
-        fontSize: '12px',
-        color: '#4ade80',
-      })
-    );
-    if (state.equippedGear.length === 0) {
-      this.content.add(
-        this.scene.add.text(4, 148, '아직 획득한 보조 장비가 없습니다.', {
+      this.scene.add.text(
+        4,
+        282,
+        `시야 ${state.targetVisionRadius.toFixed(1)} · 감지 ${state.itemDetectRadius.toFixed(1)} · 채굴 x${state.miningSpeed.toFixed(2)} · 슬롯 ${state.maxQuickSlots}칸`,
+        {
           fontFamily: PIXEL_FONT,
-          fontSize: '10px',
-          color: '#64748b',
-        })
-      );
-    } else {
-      state.equippedGear.slice(0, 6).forEach((id, i) => {
-        const d = ITEM_DEFS[id];
-        this.content.add(
-          this.scene.add.text(4, 148 + i * 18, `• ${d.name} (${d.description})`, {
-            fontFamily: PIXEL_FONT,
-            fontSize: '10px',
-            color: RARITY_COLORS[d.rarity],
-          })
-        );
-      });
-    }
+          fontSize: '9px',
+          color: '#ffd66b',
+        }
+      )
+    );
 
     // 우측: 보유 소비 아이템 / 광석
     this.content.add(
@@ -175,30 +178,31 @@ export class InventoryUI {
 
     // 우측 하단: 구간 생존 가이드
     this.content.add(
-      this.scene.add.text(320, 190, `■ 현재 구간: ${layer.name}`, {
+      this.scene.add.text(320, 174, `■ 현재 구간: ${layer.name}`, {
         fontFamily: PIXEL_FONT,
-        fontSize: '12px',
+        fontSize: '11px',
         color: '#ffd66b',
       })
     );
     this.content.add(
       this.scene.add.text(
         324,
-        214,
+        196,
         [
           '• 0~28m   수직굴 (로고 & 광부 모자)',
           '• 28~95m  완만 지층 (반짝임 파밍)',
-          '• 95~250m 두더지 굴 (고저차+고기)',
+          '• 95~250m 두더지 굴 (왕두더지 보스)',
           '• 250~450m 지하 협곡 (낙차+박쥐)',
           '• 450~680m 심층 암반대 (장비 돌파)',
           '• 680~860m 용암 지대 (열기+박쥐)',
-          '• 860~1000m 최심층 (심층 괴물)',
+          '• 860~1000m 최심층 (1000m 3갈래 분기)',
+          '• 1000~2000m 맨틀→지구의 핵 최종보스',
         ].join('\n'),
         {
           fontFamily: PIXEL_FONT,
-          fontSize: '10px',
+          fontSize: '9.5px',
           color: '#cbd5e1',
-          lineSpacing: 4,
+          lineSpacing: 2,
         }
       )
     );

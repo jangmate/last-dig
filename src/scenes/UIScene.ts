@@ -1,7 +1,8 @@
 import { PIXEL_FONT } from '../config';
 import { CHARACTER_DEFS } from '../graphics/CharacterSprites';
 import { saveSystem } from '../systems/SaveSystem';
-import type { PlayerState } from '../types';
+import type { BossHudState, PlayerState } from '../types';
+import { BranchModal, type BranchChoice } from '../ui/BranchModal';
 import { DepthMeter } from '../ui/DepthMeter';
 import { HealthBar } from '../ui/HealthBar';
 import { InventoryUI } from '../ui/Inventory';
@@ -24,6 +25,7 @@ export interface UISnapshot {
   layerName: string;
   nowSec: number;
   dangerRatio: number;
+  boss: BossHudState | null;
 }
 
 export class UIScene extends Phaser.Scene {
@@ -34,6 +36,11 @@ export class UIScene extends Phaser.Scene {
   private notifications!: NotificationUI;
   private inventoryUI!: InventoryUI;
   private pauseMenu!: PauseMenuUI;
+  private branchModal!: BranchModal;
+
+  private bossBarGfx!: Phaser.GameObjects.Graphics;
+  private bossNameText!: Phaser.GameObjects.Text;
+  private bossHpText!: Phaser.GameObjects.Text;
 
   private zoneBox!: Phaser.GameObjects.Graphics;
   private layerText!: Phaser.GameObjects.Text;
@@ -57,6 +64,7 @@ export class UIScene extends Phaser.Scene {
     onTitle?: () => void;
     onSettingsChanged?: () => void;
     onCloseInventory?: () => void;
+    onBranchSelect?: (choice: BranchChoice) => void;
   } = {};
 
   constructor() {
@@ -144,6 +152,34 @@ export class UIScene extends Phaser.Scene {
       onTitle: () => this.callbacks.onTitle?.(),
       onSettingsChanged: () => this.callbacks.onSettingsChanged?.(),
     });
+    this.branchModal = new BranchModal(this, (choice) => {
+      this.callbacks.onBranchSelect?.(choice);
+    });
+
+    // 상단 보스 체력바
+    this.bossBarGfx = this.add.graphics().setDepth(70);
+    this.bossNameText = this.add
+      .text(0, 0, '', {
+        fontFamily: PIXEL_FONT,
+        fontSize: '12px',
+        color: '#ffd66b',
+        stroke: '#000',
+        strokeThickness: 3,
+      })
+      .setOrigin(0, 0.5)
+      .setDepth(71)
+      .setVisible(false);
+    this.bossHpText = this.add
+      .text(0, 0, '', {
+        fontFamily: PIXEL_FONT,
+        fontSize: '11px',
+        color: '#fff',
+        stroke: '#000',
+        strokeThickness: 3,
+      })
+      .setOrigin(1, 0.5)
+      .setDepth(71)
+      .setVisible(false);
 
     this.refreshLayout();
     this.resizeHandler = () => this.refreshLayout();
@@ -193,6 +229,7 @@ export class UIScene extends Phaser.Scene {
       }
       this.unsubs.forEach((u) => u());
       this.unsubs = [];
+      this.branchModal.destroy();
       this.notifications.destroy();
     });
   }
@@ -210,6 +247,7 @@ export class UIScene extends Phaser.Scene {
     this.quickSlots.resize(vw, vh, mobilePadActive);
     this.inventoryUI.layout(vw, vh);
     this.pauseMenu.layout(vw, vh);
+    this.branchModal.layout(vw, vh);
 
     // 우측 상단 지층 박스
     const rx = vw - 186;
@@ -239,17 +277,51 @@ export class UIScene extends Phaser.Scene {
     this.pauseMenu.setOpen(open);
   }
 
+  openBranchModal(lootCount: number): void {
+    this.branchModal.open(lootCount);
+  }
+
   sync(dt: number, snap: UISnapshot): void {
-    const { player, remaining, progress, frozen, layerName, nowSec } = snap;
+    const { player, remaining, progress, frozen, layerName, nowSec, boss } = snap;
     const vw = this.scale.width;
     const vh = this.scale.height;
     const isPortrait = vw < 720;
 
     this.healthBar.update(player);
-    this.missileHUD.update(remaining, progress, frozen, nowSec);
-    this.depthMeter.update(player.depth);
+    this.missileHUD.update(remaining, progress, frozen, nowSec, player.actMode, player.depth);
+    this.depthMeter.update(player.depth, player.actMode);
     this.quickSlots.update(player);
+    this.notifications.setBossBarVisible(!!boss);
     this.notifications.update(dt);
+
+    // 보스 체력바 렌더링
+    this.bossBarGfx.clear();
+    if (boss) {
+      const bw = Math.min(390, vw - 40);
+      const bx = Math.round((vw - bw) / 2);
+      const by = isPortrait ? 132 : 70;
+      const ratio = Math.max(0, Math.min(1, boss.hp / boss.maxHp));
+      const barHex = Phaser.Display.Color.HexStringToColor(boss.color).color;
+      this.bossBarGfx.fillStyle(0x090c14, 0.92);
+      this.bossBarGfx.fillRect(bx - 2, by - 2, bw + 4, 24);
+      this.bossBarGfx.lineStyle(2, barHex, 0.95);
+      this.bossBarGfx.strokeRect(bx - 2, by - 2, bw + 4, 24);
+      this.bossBarGfx.fillStyle(0x1f2937);
+      this.bossBarGfx.fillRect(bx, by, bw, 20);
+      this.bossBarGfx.fillStyle(barHex, 0.95);
+      this.bossBarGfx.fillRect(bx, by, Math.round(bw * ratio), 20);
+      this.bossNameText
+        .setPosition(bx + 8, by + 10)
+        .setText(`${boss.name}${boss.id === 'earth_core' ? ` [P${boss.phase}]` : ''}`)
+        .setVisible(true);
+      this.bossHpText
+        .setPosition(bx + bw - 8, by + 10)
+        .setText(`${boss.hp} / ${boss.maxHp}`)
+        .setVisible(true);
+    } else {
+      this.bossNameText.setVisible(false);
+      this.bossHpText.setVisible(false);
+    }
 
     const charDef = CHARACTER_DEFS[player.characterId];
     this.layerText.setText(layerName);

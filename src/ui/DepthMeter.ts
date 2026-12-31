@@ -1,7 +1,8 @@
-import { PIXEL_FONT, TARGET_DEPTH } from '../config';
+import { MAX_DEPTH, PIXEL_FONT, TARGET_DEPTH } from '../config';
 import { LAYER_DEFS } from '../data/layers';
+import type { ActMode } from '../types';
 
-// 화면 우측 세로형 깊이 표시기 (0 ~ 1,000m 지층 색상 반영)
+// 화면 우측 세로형 깊이 표시기 (Act 1: 0~1,000m / Act 2 지구핵: 0~2,000m)
 
 const LAYER_COLORS: Record<string, number> = {
   intro: 0x62ba4a,
@@ -11,6 +12,9 @@ const LAYER_COLORS: Record<string, number> = {
   hard_mine: 0xc084fc,
   lava: 0xff5a26,
   abyss_rush: 0xff1f44,
+  mantle: 0xb91c1c,
+  outer_core: 0xf97316,
+  earth_core: 0xfacc15,
 };
 
 export class DepthMeter {
@@ -23,6 +27,7 @@ export class DepthMeter {
   private x = 0;
   private y = 104;
   private h = 344;
+  private maxDepthScale = TARGET_DEPTH;
 
   constructor(scene: Phaser.Scene) {
     this.trackGfx = scene.add.graphics();
@@ -79,6 +84,12 @@ export class DepthMeter {
       this.h = Math.max(140, viewH - 196);
     }
 
+    this.drawTrack();
+    this.topLbl.setPosition(this.x + 6, this.y - 12);
+    this.botLbl.setPosition(this.x + 4, this.y + this.h + 12);
+  }
+
+  private drawTrack(): void {
     const g = this.trackGfx;
     g.clear();
     g.fillStyle(0x0c111a, 0.8);
@@ -88,19 +99,22 @@ export class DepthMeter {
 
     // 지층별 색상 막대
     for (const layer of LAYER_DEFS) {
-      const y1 = this.y + (Math.min(layer.minDepth, TARGET_DEPTH) / TARGET_DEPTH) * this.h;
-      const y2 = this.y + (Math.min(layer.maxDepth, TARGET_DEPTH) / TARGET_DEPTH) * this.h;
+      const y1 = this.y + (Math.min(layer.minDepth, this.maxDepthScale) / this.maxDepthScale) * this.h;
+      const y2 = this.y + (Math.min(layer.maxDepth, this.maxDepthScale) / this.maxDepthScale) * this.h;
       if (y2 <= y1) continue;
       g.fillStyle(LAYER_COLORS[layer.id] ?? 0x64748b, 0.72);
       g.fillRect(this.x, y1, 12, Math.max(2, y2 - y1));
     }
-
-    this.topLbl.setPosition(this.x + 6, this.y - 12);
-    this.botLbl.setPosition(this.x + 4, this.y + this.h + 12);
+    this.botLbl.setText(`${this.maxDepthScale}m`);
   }
 
-  update(depth: number): void {
-    const ratio = Math.max(0, Math.min(1, depth / TARGET_DEPTH));
+  update(depth: number, actMode: ActMode = 'descent'): void {
+    const desiredScale = actMode === 'core_rush' ? MAX_DEPTH : TARGET_DEPTH;
+    if (desiredScale !== this.maxDepthScale) {
+      this.maxDepthScale = desiredScale;
+      this.drawTrack();
+    }
+    const ratio = Math.max(0, Math.min(1, depth / this.maxDepthScale));
     const py = Math.round(this.y + ratio * this.h);
     this.marker.clear();
     this.marker.fillStyle(0xffd66b);

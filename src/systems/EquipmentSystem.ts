@@ -1,10 +1,38 @@
+import { hasAffix } from '../data/affixes';
 import { BALANCE } from '../data/balance';
 import { GEAR_BONUS_DEFS, HELMET_DEFS, PICKAXE_DEFS } from '../data/equipment';
-import type { CharacterId, ItemId, PlayerState } from '../types';
+import type { AffixId, CharacterId, GearSlot, ItemId, PlayerState, RolledGearItem } from '../types';
+import { saveSystem } from './SaveSystem';
 
-// 장비 기반 플레이어 능력치 재계산 (영구 업그레이드/유물/공명/횃불 제거)
+// RPG 6슬롯 + 랜덤 접두사(Affix) + 세이프 창고 로드아웃 기반 능력치 계산
+
+function syncLegacyGearFields(state: PlayerState): void {
+  const pick = state.rpgSlots.pickaxe;
+  state.pickaxeId = pick ? pick.baseItemId : 'old_pickaxe';
+
+  const hat = state.rpgSlots.helmet;
+  state.helmetId = hat ? hat.baseItemId : 'basic_light';
+
+  const extraIds: ItemId[] = [];
+  for (const slot of ['boots', 'gloves', 'belt', 'charm'] as GearSlot[]) {
+    const g = state.rpgSlots[slot];
+    if (g && !extraIds.includes(g.baseItemId)) {
+      extraIds.push(g.baseItemId);
+    }
+  }
+  state.equippedGear = extraIds;
+}
 
 export function createInitialPlayerState(characterId: CharacterId = 'young_man'): PlayerState {
+  const loadout = saveSystem.getEquippedLoadout();
+  const rpgSlots: Partial<Record<GearSlot, RolledGearItem>> = {};
+  for (const slot of Object.keys(loadout) as GearSlot[]) {
+    const item = loadout[slot];
+    if (item) {
+      rpgSlots[slot] = { ...item, fromStash: true };
+    }
+  }
+
   const state: PlayerState = {
     characterId,
     hp: BALANCE.player.maxHp,
@@ -48,14 +76,51 @@ export function createInitialPlayerState(characterId: CharacterId = 'young_man')
     feverActive: false,
     invulnTimer: 0,
     godMode: false,
+    rpgSlots,
+    runLootBag: [],
+    activeAffixes: [],
+    blocksSinceBlast: 0,
+    frenzyIdleTimer: 0,
+    actMode: 'descent',
+    reachBonus: 0,
   };
+  syncLegacyGearFields(state);
   recalculatePlayerStats(state);
   return state;
+}
+
+/** RPG 장비를 슬롯에 장착 시도하고, 신규 아이템이면 runLootBag에 보관 */
+export function equipRpgGear(
+  state: PlayerState,
+  rolled: RolledGearItem
+): { equipped: boolean; replaced?: RolledGearItem } {
+  if (!rolled.fromStash && !state.runLootBag.some((it) => it.uid === rolled.uid)) {
+    state.runLootBag.push(rolled);
+  }
+
+  const current = state.rpgSlots[rolled.slot];
+  if (!current || rolled.powerScore >= current.powerScore) {
+    state.rpgSlots[rolled.slot] = rolled;
+    syncLegacyGearFields(state);
+    recalculatePlayerStats(state);
+    return { equipped: true, replaced: current };
+  }
+  return { equipped: false, replaced: current };
 }
 
 export function recalculatePlayerStats(state: PlayerState): void {
   const pick = PICKAXE_DEFS[state.pickaxeId] ?? PICKAXE_DEFS.old_pickaxe;
   const helmet = HELMET_DEFS[state.helmetId] ?? HELMET_DEFS.basic_light;
+
+  const affixSet = new Set<AffixId>();
+  for (const slot of Object.keys(state.rpgSlots) as GearSlot[]) {
+    const item = state.rpgSlots[slot];
+    if (!item) continue;
+    for (const af of item.affixes) {
+      affixSet.add(af);
+    }
+  }
+  state.activeAffixes = [...affixSet];
 
   let visionBonus = 0;
   let detectBonus = 0;
@@ -71,14 +136,37 @@ export function recalculatePlayerStats(state: PlayerState): void {
     jumpBonus += b.jumpBonus ?? 0;
   }
 
+  // 접두사(Affix) 정적 보너스 반영
+  let miningMult = 1.0;
+  let reachBonus = 0;
+
+  if (hasAffix(state, 'haste')) {
+    miningMult *= 1.28;
+    speedBonus += 0.16;
+  }
+  if (hasAffix(state, 'frenzy')) {
+    miningMult *= 1.75;
+  }
+  if (hasAffix(state, 'clairvoyant')) {
+    visionBonus += 3;
+    detectBonus += 5;
+  }
+  if (hasAffix(state, 'feather')) {
+    jumpBonus += 0.18;
+  }
+  if (hasAffix(state, 'giant_reach')) {
+    reachBonus += 1.2;
+  }
+
   state.maxQuickSlots = state.equippedGear.includes('utility_belt') ? 5 : 3;
   state.miningPower = pick.miningPower;
-  state.miningSpeed = pick.miningSpeed;
+  state.miningSpeed = pick.miningSpeed * miningMult;
   state.targetVisionRadius =
     helmet.tier === 0 ? BALANCE.lighting.baseVisionRadius + visionBonus : helmet.visionRadius + visionBonus;
   state.itemDetectRadius = Math.max(BALANCE.lighting.baseDetectRadius, helmet.itemDetectRadius) + detectBonus;
   state.moveSpeedMult = 1 + speedBonus;
   state.jumpMult = 1 + jumpBonus;
+  state.reachBonus = reachBonus;
 }
 
 /** 소비 아이템을 퀵슬롯(maxQuickSlots 한도 내)과 인벤토리에 동기화하여 추가 */

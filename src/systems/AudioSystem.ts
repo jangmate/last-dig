@@ -10,6 +10,9 @@ const LAYER_DRONE_FREQ: Record<LayerId, number> = {
   hard_mine: 60,
   lava: 55,
   abyss_rush: 48,
+  mantle: 44,
+  outer_core: 38,
+  earth_core: 32,
 };
 
 export class AudioSystem {
@@ -348,6 +351,18 @@ export class AudioSystem {
           break;
         case 'abyss_rush':
           this.tone(120, 48, 0.38, 'sawtooth', 0.028); // 불길한 저음
+          break;
+        case 'mantle':
+          this.noise(0.18, 0.045, 210);
+          this.tone(72, 36, 0.35, 'triangle', 0.042);
+          break;
+        case 'outer_core':
+          this.noise(0.22, 0.055, 190);
+          this.tone(58, 30, 0.4, 'sawtooth', 0.036);
+          break;
+        case 'earth_core':
+          this.tone(52, 26, 0.48, 'sawtooth', 0.048);
+          this.tone(104, 52, 0.3, 'triangle', 0.028, 0.14);
           break;
       }
     }
