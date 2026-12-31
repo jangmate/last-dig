@@ -23,18 +23,24 @@ const ZONE_LOOT: Record<string, ItemId[]> = {
     'climbing_gloves',
     'utility_belt',
     'iron_pickaxe',
+    'iron_pickaxe',
     'old_sneakers',
     'pro_miner_hat',
+    'dynamite',
     'dynamite',
     'energy_drink',
   ],
   mole_zone: [
+    'iron_pickaxe',
+    'steel_pickaxe',
     'steel_pickaxe',
     'spring_boots',
+    'parachute',
     'parachute',
     'explorer_headlamp',
     'medkit',
     'bandage',
+    'dynamite',
     'dynamite',
     'padded_boots',
     'utility_belt',
@@ -183,8 +189,33 @@ export function generateWorld(seed: number): WorldState {
           continue;
         }
 
-        // === 구간 3A: 두더지 굴 (95 ~ 250m) — 높이감 있는 수직 굴(7~12블록 낙하 피해!) ===
+        // === 초경질 단층 암반판 3개층 (무지성 수직 굴착 하드 게이트 + 좌우 자연 균열 우회로) ===
+        const crackX = ((tx % 38) + 38) % 38;
+        const isFaultCrack = crackX >= 18 && crackX <= 20;
+        if (depth >= 295 && depth <= 298) {
+          tiles[idx] = isFaultCrack ? (depth === 296 || depth === 297 ? BlockId.AIR : BlockId.STONE) : BlockId.GRANITE;
+          continue;
+        }
+        if (depth >= 515 && depth <= 519) {
+          tiles[idx] = isFaultCrack ? (depth === 517 ? BlockId.AIR : BlockId.STONE) : BlockId.DIAMOND;
+          continue;
+        }
+        if (depth >= 745 && depth <= 749) {
+          tiles[idx] = isFaultCrack ? (depth === 747 ? BlockId.AIR : BlockId.STONE) : BlockId.ANCIENT_METAL;
+          continue;
+        }
+
+        // === 구간 3A: 두더지 굴 (95 ~ 250m) — 높이감 있는 수직 굴 + 하부 무벽 거대 동공 ===
         if (depth < 250) {
+          const moleCavX = ((tx % 30) + 30) % 30;
+          if (depth >= 175 && depth <= 185 && moleCavX >= 10 && moleCavX <= 20) {
+            tiles[idx] = BlockId.AIR;
+            continue;
+          }
+          if (depth >= 216 && depth <= 226 && moleCavX >= 4 && moleCavX <= 15) {
+            tiles[idx] = BlockId.AIR;
+            continue;
+          }
           const shaft = Math.abs(noiseTunnel(tx * 0.085, ty * 0.032));
           const shelf = Math.sin(ty * 0.36 + nBase * 1.3);
           if (shaft < 0.22 && shelf < 0.58) {
@@ -197,15 +228,29 @@ export function generateWorld(seed: number): WorldState {
           continue;
         }
 
-        // === 구간 3B: 지하 협곡 (250 ~ 450m) — 높은 수직 단차 + 박쥐 ===
+        // === 구간 3B: 지하 협곡 (250 ~ 450m) — 무벽 거대 협곡 동공(12~16폭) + 박쥐 ===
         if (depth < 450) {
+          const cCavX = ((tx % 34) + 34) % 34;
+          if (depth >= 262 && depth <= 275 && cCavX >= 9 && cCavX <= 23) {
+            tiles[idx] = BlockId.AIR;
+            continue;
+          }
+          if (depth >= 332 && depth <= 346 && cCavX >= 6 && cCavX <= 20) {
+            tiles[idx] = BlockId.AIR;
+            continue;
+          }
+          if (depth >= 398 && depth <= 412 && cCavX >= 14 && cCavX <= 28) {
+            tiles[idx] = BlockId.AIR;
+            continue;
+          }
           const canyon = noiseTunnel(tx * 0.085, ty * 0.032);
           const ledge = noiseBase(tx * 0.11, ty * 0.14);
           if (Math.abs(canyon) < 0.2 && ledge < 0.38) {
             tiles[idx] = BlockId.AIR;
             continue;
           }
-          tiles[idx] = nBase > 0.05 ? BlockId.GRANITE : BlockId.STONE;
+          // Lv.1 곡괭이로 갇히지 않도록 협곡 벽면은 STONE 위주 (단층판만 GRANITE)
+          tiles[idx] = nBase > 0.35 ? BlockId.GRANITE : BlockId.STONE;
           if (nOre > 0.7) tiles[idx] = BlockId.GOLD;
           else if (nOre < -0.76) tiles[idx] = BlockId.GAS_POCKET;
           continue;
@@ -225,8 +270,17 @@ export function generateWorld(seed: number): WorldState {
           continue;
         }
 
-        // === 구간 5: 용암 지대 (680 ~ 860m) — 용암 웅덩이 + 박쥐 ===
+        // === 구간 5: 용암 지대 (680 ~ 860m) — 넓은 수평 용암 해자(우회 굴 필수!) + 박쥐 ===
         if (depth < 860) {
+          const moatX = ((tx % 28) + 28) % 28;
+          const isMoatBand1 = depth >= 704 && depth <= 708 && moatX >= 3 && moatX <= 17;
+          const isMoatBand2 = depth >= 774 && depth <= 778 && moatX >= 9 && moatX <= 24;
+          const isMoatBand3 = depth >= 824 && depth <= 828 && moatX >= 1 && moatX <= 15;
+          if (isMoatBand1 || isMoatBand2 || isMoatBand3) {
+            const isTopGap = depth === 704 || depth === 705 || depth === 774 || depth === 775 || depth === 824 || depth === 825;
+            tiles[idx] = isTopGap ? BlockId.AIR : BlockId.LAVA;
+            continue;
+          }
           const cav = noiseTunnel(tx * 0.075, ty * 0.085);
           if (cav > 0.22) {
             const poolNoise = Math.sin(tx * 0.22 + ty * 0.18);
@@ -322,13 +376,13 @@ export function generateWorld(seed: number): WorldState {
       itemCount = 2;
       zoneKey = 'mole_zone';
     } else if (midDepth >= 250 && midDepth < 450) {
-      itemCount = 2;
+      itemCount = midDepth >= 276 && midDepth <= 296 ? 4 : 2;
       zoneKey = 'canyon';
     } else if (midDepth >= 450 && midDepth < 680) {
-      itemCount = 3;
+      itemCount = midDepth >= 496 && midDepth <= 516 ? 5 : 3;
       zoneKey = 'hard_mine';
     } else if (midDepth >= 680 && midDepth < 860) {
-      itemCount = 2;
+      itemCount = midDepth >= 726 && midDepth <= 746 ? 4 : 2;
       zoneKey = 'lava';
     } else if (midDepth >= 860 && midDepth < TARGET_DEPTH) {
       itemCount = 1;

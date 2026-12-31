@@ -64,7 +64,7 @@ export class StashScene extends Phaser.Scene {
         .text(
           isPortrait ? 18 : 28,
           50,
-          `정착민 ${save.campSurvivors}명 · 보스 격파 ${save.bossesDefeated.length}/3 · 보관 장비 ${save.stash.length}/36`,
+          `정착민 ${save.campSurvivors}명 · 보스 격파 ${save.bossesDefeated.length}/2 · 보관 장비 ${save.stash.length}/36`,
           {
             fontFamily: PIXEL_FONT,
             fontSize: '11px',

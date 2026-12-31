@@ -89,8 +89,9 @@ export class DebugPanel {
     addBtn(gZone, '50m 완만', () => this.actions.teleportDepth(50));
     addBtn(gZone, '115m 두더지', () => this.actions.teleportDepth(115));
     addBtn(gZone, '280m 협곡', () => this.actions.teleportDepth(280));
+    addBtn(gZone, '292m 단층판', () => this.actions.teleportDepth(292), 'danger');
     addBtn(gZone, '490m 암반대', () => this.actions.teleportDepth(490));
-    addBtn(gZone, '720m 용암', () => this.actions.teleportDepth(720));
+    addBtn(gZone, '700m 용암해자', () => this.actions.teleportDepth(700));
     addBtn(gZone, '890m 최심층', () => this.actions.teleportDepth(890));
     addBtn(gZone, '998m 엔딩직전', () => this.actions.teleportDepth(998));
     addBtn(gZone, '1000m 분기', () => this.actions.triggerBranchModal(), 'danger');
@@ -108,7 +109,6 @@ export class DebugPanel {
     addBtn(gItem, '두더지 스폰', () => this.actions.spawnMonster('mole'));
     addBtn(gItem, '박쥐 스폰', () => this.actions.spawnMonster('bat'));
     addBtn(gItem, '심층괴물 스폰', () => this.actions.spawnMonster('abyss_stalker'));
-    addBtn(gItem, '왕두더지 보스', () => this.actions.spawnBoss('mole_king'), 'danger');
     addBtn(gItem, '방사능거수(0m)', () => this.actions.spawnBoss('fallout_behemoth'), 'danger');
     addBtn(gItem, '지구핵 보스', () => this.actions.spawnBoss('earth_core'), 'danger');
 

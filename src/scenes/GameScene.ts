@@ -67,6 +67,8 @@ interface FallingRock {
   vy: number;
   warningTimer: number;
   active: boolean;
+  damage: number;
+  hitRadius: number;
   sprite: Phaser.GameObjects.Rectangle;
   warnLine: Phaser.GameObjects.Rectangle;
 }
@@ -136,6 +138,9 @@ export class GameScene extends Phaser.Scene {
   private spawnedBehemoth = false;
   private spawnedEarthCore = false;
   private act2HazardTimer = 3.5;
+  private straightShaftCount = 0;
+  private lastShaftTx = 0;
+  private lastShaftTy = 0;
   private runBossesDefeated: BossId[] = [];
   private corpseVisual: {
     record: CorpseRecord;
@@ -192,6 +197,9 @@ export class GameScene extends Phaser.Scene {
     this.spawnedBehemoth = false;
     this.spawnedEarthCore = false;
     this.act2HazardTimer = 3.5;
+    this.straightShaftCount = 0;
+    this.lastShaftTx = 0;
+    this.lastShaftTy = 0;
     this.runBossesDefeated = [];
     this.corpseVisual = null;
     this.pendingActions.clear();
@@ -434,13 +442,11 @@ export class GameScene extends Phaser.Scene {
           this.spawnedBehemoth = true;
           this.teleportToDepth(0);
           this.bosses.spawnBoss('fallout_behemoth', this.player.x + 150, this.player.y - 16);
-        } else if (id === 'earth_core') {
+        } else {
           this.playerState.actMode = 'core_rush';
           this.spawnedEarthCore = true;
           this.teleportToDepth(1996);
           this.bosses.spawnBoss('earth_core', this.player.x + 120, (12 + 1994) * TILE_SIZE);
-        } else {
-          this.bosses.spawnBoss('mole_king', this.player.x + 140, this.player.y - 10);
         }
         eventBus.emit('toast:show', { text: `[DEV] 보스 스폰: ${id}`, color: '#ff456a', duration: 2.0 });
       },
@@ -583,6 +589,33 @@ export class GameScene extends Phaser.Scene {
     this.playerState.gold += def.goldValue;
     this.playerState.frenzyIdleTimer = 0;
 
+    // 1칸 수직 직진 굴착 페널티 (초반 인트로 수직굴 0~28m는 보호!)
+    const brokenDepth = tileYToDepth(res.ty);
+    if (!this.inExplosion && brokenDepth >= 28) {
+      if (Math.abs(res.tx - this.lastShaftTx) <= 1 && res.ty > this.lastShaftTy) {
+        this.straightShaftCount += 1;
+      } else if (Math.abs(res.tx - this.lastShaftTx) >= 2) {
+        this.straightShaftCount = 0;
+      }
+      this.lastShaftTx = res.tx;
+      this.lastShaftTy = res.ty;
+
+      if (this.straightShaftCount === 10) {
+        this.audio.playTremor();
+        if (!saveSystem.getSettings().reduceShake) this.cameras.main.shake(180, 0.005);
+        this.particles.emitCeilingDust(this.player.x, this.player.y - 96, 0x9ca3af);
+        eventBus.emit('toast:show', {
+          text: '⚠ 수직 갱도가 불안정하다!',
+          subText: '계속 직진하면 천장이 무너진다! 옆으로 꺾어 파라!',
+          color: '#ff8c32',
+          duration: 2.6,
+        });
+      } else if (this.straightShaftCount >= 14) {
+        this.straightShaftCount = 0;
+        this.spawnShaftCollapseRock(res.tx);
+      }
+    }
+
     // RPG 접두사 [폭렬의]: 10블록 파괴마다 무료 3×3 자동 폭파 (폭발 재귀 방지!)
     if (!this.inExplosion && hasAffix(this.playerState, 'explosive')) {
       this.playerState.blocksSinceBlast += 1;
@@ -686,19 +719,7 @@ export class GameScene extends Phaser.Scene {
       this.cameras.main.shake(420, 0.015);
     }
 
-    if (bossId === 'mole_king') {
-      const base = BOSS_REWARD_POOL[this.rng.int(0, BOSS_REWARD_POOL.length - 1)];
-      const legend = rollRpgGear(this.rng, base, Math.max(400, this.playerState.depth), 'legendary');
-      if (legend) this.drops.spawn(kx, ky, legend.baseItemId, 1, legend);
-      this.drops.spawn(kx - 16, ky, 'mole_meat', 3);
-      if (this.playerState.actMode === 'descent') this.timerSys.addTime(20);
-      eventBus.emit('toast:show', {
-        text: '★ 거대 왕두더지 격파! ★',
-        subText: '전설 RPG 장비 + 두더지 고기 x3 + 시간 +20초!',
-        color: '#ffd66b',
-        duration: 4.0,
-      });
-    } else if (bossId === 'fallout_behemoth') {
+    if (bossId === 'fallout_behemoth') {
       eventBus.emit('toast:show', {
         text: '★ 방사능 거수 격파! ★',
         subText: '잿빛 하늘을 되찾았다! 전리품 전량 저장!',
@@ -1103,6 +1124,38 @@ export class GameScene extends Phaser.Scene {
       vy: 0,
       warningTimer: BALANCE.fallingRock.warningTime,
       active: true,
+      damage: BALANCE.player.fallingRockDamage,
+      hitRadius: 20,
+      sprite,
+      warnLine,
+    });
+  }
+
+  /** 수직 직진 굴착 붕괴: 거대 암석 낙하 (지그재그 유도!) */
+  private spawnShaftCollapseRock(tx: number): void {
+    const rx = tx * TILE_SIZE + TILE_SIZE / 2;
+    const ry = this.player.y - 6.5 * TILE_SIZE;
+    const warnLine = this.add.rectangle(rx, ry + 115, 30, 230, 0xff2e4c, 0.28).setDepth(22);
+    const sprite = this.add
+      .rectangle(rx, ry, 30, 26, 0x3b2c32)
+      .setStrokeStyle(3, 0xff456a)
+      .setDepth(28);
+    this.particles.emitCeilingDust(rx, ry, 0xd6d3d1);
+    this.audio.playTremor();
+    eventBus.emit('toast:show', {
+      text: '💥 수직 갱도 붕괴! 거대 낙석!',
+      subText: '옆으로 피해라!',
+      color: '#ff456a',
+      duration: 2.2,
+    });
+    this.fallingRocks.push({
+      x: rx,
+      y: ry,
+      vy: 60,
+      warningTimer: 0.65,
+      active: true,
+      damage: 28,
+      hitRadius: 28,
       sprite,
       warnLine,
     });
@@ -1411,21 +1464,8 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
-    // 보스 자동 출현 트리거
+    // Act 2 보스 자동 출현 트리거 (왕두더지 보스 삭제됨)
     if (
-      this.playerState.actMode === 'descent' &&
-      !this.bosses.hasSpawnedMoleKing() &&
-      depth >= 150 &&
-      depth <= 235
-    ) {
-      this.bosses.spawnBoss('mole_king', this.player.x + 150, this.player.y - 12);
-      eventBus.emit('toast:show', {
-        text: '⚠ 보스 출현: 거대 왕두더지!',
-        subText: '격파 시 전설 랜덤 장비 + 시간 +20초 (회피 가능)',
-        color: '#ff8c32',
-        duration: 3.6,
-      });
-    } else if (
       this.playerState.actMode === 'ascent' &&
       !this.spawnedBehemoth &&
       depth <= 12
@@ -1564,10 +1604,6 @@ export class GameScene extends Phaser.Scene {
           if (dmg.died) this.triggerDeath();
         }
       },
-      (tx, ty) => {
-        this.terrain.setTile(tx, ty, BlockId.AIR);
-        this.particles.emitBlockChips(tx * TILE_SIZE + 16, ty * TILE_SIZE + 16, 0x8d6e63, 4);
-      },
       (kind, wx, wy) => {
         this.monsters.debugSpawnNear(kind, wx - 96, wy);
       }
@@ -1686,8 +1722,8 @@ export class GameScene extends Phaser.Scene {
       r.sprite.setPosition(r.x, r.y);
 
       const d = Math.hypot(r.x - this.player.x, r.y - this.player.y);
-      if (d < 20) {
-        const dmg = this.damageSys.applyDamage(this.playerState, BALANCE.player.fallingRockDamage, 'rock');
+      if (d < r.hitRadius) {
+        const dmg = this.damageSys.applyDamage(this.playerState, r.damage, 'rock');
         if (dmg.applied > 0) {
           this.audio.playHurt();
           this.player.hurtTimer = 0.25;

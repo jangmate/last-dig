@@ -74,7 +74,11 @@ class SaveSystemImpl {
         loadout: parsed.loadout && typeof parsed.loadout === 'object' ? { ...parsed.loadout } : {},
         lastCorpse:
           parsed.lastCorpse && typeof parsed.lastCorpse === 'object' ? parsed.lastCorpse : null,
-        bossesDefeated: Array.isArray(parsed.bossesDefeated) ? parsed.bossesDefeated : [],
+        bossesDefeated: Array.isArray(parsed.bossesDefeated)
+          ? parsed.bossesDefeated.filter(
+              (id): id is BossId => id === 'fallout_behemoth' || id === 'earth_core'
+            )
+          : [],
         campSurvivors: typeof parsed.campSurvivors === 'number' ? parsed.campSurvivors : 0,
       };
     } catch {

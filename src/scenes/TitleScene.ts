@@ -239,7 +239,7 @@ export class TitleScene extends Phaser.Scene {
       .text(
         isPortrait ? vw / 2 : 22,
         vh - 22,
-        `최고 ${save.bestDepth}m · 엔딩 ${save.unlockedEndings.length}/5 · 보스 ${save.bossesDefeated.length}/3 · 정착민 ${save.campSurvivors}명`,
+        `최고 ${save.bestDepth}m · 엔딩 ${save.unlockedEndings.length}/5 · 보스 ${save.bossesDefeated.length}/2 · 정착민 ${save.campSurvivors}명`,
         {
           fontFamily: PIXEL_FONT,
           fontSize: '11px',

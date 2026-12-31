@@ -4,6 +4,7 @@ import { BALANCE } from '../data/balance';
 import { BLOCK_DEFS, isBlockBreakable } from '../data/blocks';
 import { PICKAXE_DEFS } from '../data/equipment';
 import { BlockId, type ItemId, type PlayerState } from '../types';
+import { eventBus } from '../utils/eventBus';
 import type { ParticleEffects } from '../graphics/ParticleEffects';
 import type { TerrainManager } from '../world/TerrainManager';
 import type { WorldState } from '../world/WorldState';
@@ -36,6 +37,7 @@ export class MiningSystem {
   private progress = 0;
   private hitSoundTimer = 0;
   private meleeCooldown = 0;
+  private deflectToastCooldown = 0;
   private isMining = false;
 
   targetTx = -1;
@@ -172,6 +174,7 @@ export class MiningSystem {
     }
     this.hitSoundTimer = Math.max(0, this.hitSoundTimer - dt);
     this.meleeCooldown = Math.max(0, this.meleeCooldown - dt);
+    this.deflectToastCooldown = Math.max(0, this.deflectToastCooldown - dt);
 
     const pick = PICKAXE_DEFS[state.pickaxeId] ?? PICKAXE_DEFS.old_pickaxe;
     const reach = BALANCE.mining.baseReachTiles + pick.rangeBonus + state.reachBonus;
@@ -209,13 +212,22 @@ export class MiningSystem {
       }
     }
 
-    // 대상 픽셀 테두리 표시
+    // 대상 픽셀 테두리 표시 (채굴력 부족 시 붉은색 하드 게이트 경고!)
+    const targetDef =
+      this.world.inBounds(this.targetTx, this.targetTy) && this.targetValid
+        ? BLOCK_DEFS[this.world.getTile(this.targetTx, this.targetTy)]
+        : null;
+    const lockedByPower =
+      !!targetDef &&
+      typeof targetDef.minMiningPower === 'number' &&
+      state.miningPower < targetDef.minMiningPower;
+
     if (this.world.inBounds(this.targetTx, this.targetTy) && this.targetValid) {
       const rx = this.targetTx * TILE_SIZE;
       const ry = this.targetTy * TILE_SIZE;
-      this.targetGfx.lineStyle(2, 0xffd66b, 0.9);
+      this.targetGfx.lineStyle(2, lockedByPower ? 0xff456a : 0xffd66b, 0.92);
       this.targetGfx.strokeRect(rx + 1, ry + 1, TILE_SIZE - 2, TILE_SIZE - 2);
-      this.targetGfx.fillStyle(0xffffff, 0.9);
+      this.targetGfx.fillStyle(lockedByPower ? 0xff8da3 : 0xffffff, 0.9);
       this.targetGfx.fillRect(rx, ry, 4, 2);
       this.targetGfx.fillRect(rx, ry, 2, 4);
       this.targetGfx.fillRect(rx + TILE_SIZE - 4, ry + TILE_SIZE - 2, 4, 2);
@@ -248,6 +260,39 @@ export class MiningSystem {
         this.progress = 0;
       }
       return { isMining: lmbHeld, hitShake: 0, justSwung };
+    }
+
+    // 채굴력 하드 게이트: 등급이 부족하면 불꽃만 튀고 파괴 불가!
+    if (lockedByPower && targetDef?.minMiningPower) {
+      if (this.activeTx >= 0) {
+        this.terrain.clearCrack(this.activeTx, this.activeTy);
+        this.activeTx = -1;
+        this.activeTy = -1;
+        this.progress = 0;
+      }
+      if (this.hitSoundTimer <= 0) {
+        this.hitSoundTimer = 0.22;
+        const cx = this.targetTx * TILE_SIZE + TILE_SIZE / 2;
+        const cy = this.targetTy * TILE_SIZE + TILE_SIZE / 2;
+        this.audio.playHit('metal');
+        this.particles.emitSparkles(cx, cy, 0xffd66b, 5);
+        this.swingArcTimer = 0.12;
+        this.swingArcX = cx;
+        this.swingArcY = cy;
+        this.swingArcAngle = this.aimAngle + Math.PI;
+        this.swingArcColor = 0xff456a;
+        hitShake = 0.0025;
+      }
+      if (this.deflectToastCooldown <= 0) {
+        this.deflectToastCooldown = 2.0;
+        eventBus.emit('toast:show', {
+          text: `⛏ 굴착기 등급 부족! (Lv.${targetDef.minMiningPower} 이상 필요)`,
+          subText: '좌우에서 상위 굴착기 파밍, 다이너마이트, 또는 자연 균열 우회!',
+          color: '#ff456a',
+          duration: 2.4,
+        });
+      }
+      return { isMining: true, hitShake, justSwung };
     }
 
     if (this.activeTx !== this.targetTx || this.activeTy !== this.targetTy) {

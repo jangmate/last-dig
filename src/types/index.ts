@@ -42,6 +42,7 @@ export interface BlockDef {
   name: string;
   durability: number;
   miningTime: number;
+  minMiningPower?: number;
   isBreakable: boolean;
   isSolid: boolean;
   isHazard?: boolean;
@@ -278,8 +279,8 @@ export interface RolledGearItem {
   fromStash?: boolean;
 }
 
-/** 보스 ID */
-export type BossId = 'mole_king' | 'fallout_behemoth' | 'earth_core';
+/** 보스 ID (Act 2 분기 보스 2종) */
+export type BossId = 'fallout_behemoth' | 'earth_core';
 
 /** 1막 / 2막 진행 모드 */
 export type ActMode = 'descent' | 'ascent' | 'core_rush';

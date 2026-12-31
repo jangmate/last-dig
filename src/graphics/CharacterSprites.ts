@@ -643,61 +643,9 @@ export function generateCharacterTextures(scene: Phaser.Scene): void {
   generateBossTextures(scene);
 }
 
-/** 보스 3종(거대 왕두더지, 방사능 거수, 지구의 핵) 픽셀아트 스프라이트 생성 */
+/** Act 2 보스 2종(방사능 거수, 지구의 핵) 픽셀아트 스프라이트 생성 */
 function generateBossTextures(scene: Phaser.Scene): void {
-  // 1) 거대 왕두더지 (64×48 × 2프레임)
-  if (!scene.textures.exists('boss_mole_king')) {
-    const c = document.createElement('canvas');
-    c.width = 128;
-    c.height = 48;
-    const ctx = c.getContext('2d')!;
-    ctx.imageSmoothingEnabled = false;
-    for (let f = 0; f < 2; f++) {
-      const ox = f * 64;
-      const b = f === 1 ? 2 : 0;
-      // 몸통
-      ctx.fillStyle = '#4a3026';
-      ctx.fillRect(ox + 8, 14 + b, 48, 28);
-      ctx.fillStyle = '#6b4738';
-      ctx.fillRect(ox + 12, 10 + b, 40, 26);
-      // 배
-      ctx.fillStyle = '#a37b63';
-      ctx.fillRect(ox + 16, 22 + b, 32, 18);
-      // 황금 왕관
-      ctx.fillStyle = '#ffd66b';
-      ctx.fillRect(ox + 18, 4 + b, 28, 8);
-      ctx.fillRect(ox + 18, 0 + b, 6, 6);
-      ctx.fillRect(ox + 29, 0 + b, 6, 6);
-      ctx.fillRect(ox + 40, 0 + b, 6, 6);
-      ctx.fillStyle = '#ff456a';
-      ctx.fillRect(ox + 30, 5 + b, 4, 4);
-      // 눈 & 흉터 & 분홍 코
-      ctx.fillStyle = '#ff1f44';
-      ctx.fillRect(ox + 42, 16 + b, 5, 4);
-      ctx.fillStyle = '#f2a2a8';
-      ctx.fillRect(ox + 52, 20 + b, 10, 8);
-      // 거대 발톱
-      ctx.fillStyle = '#e5d4c0';
-      ctx.fillRect(ox + 12, 38, 12, 8 - b);
-      ctx.fillRect(ox + 40, 38 - b, 14, 8);
-    }
-    const tex = scene.textures.addCanvas('boss_mole_king', c)!;
-    tex.add(0, 0, 0, 0, 64, 48);
-    tex.add(1, 0, 64, 0, 64, 48);
-    if (!scene.anims.exists('boss_mole_king_anim')) {
-      scene.anims.create({
-        key: 'boss_mole_king_anim',
-        frames: [
-          { key: 'boss_mole_king', frame: 0 },
-          { key: 'boss_mole_king', frame: 1 },
-        ],
-        frameRate: 5,
-        repeat: -1,
-      });
-    }
-  }
-
-  // 2) 방사능 거수 (64×64 × 2프레임)
+  // 1) 방사능 거수 (64×64 × 2프레임)
   if (!scene.textures.exists('boss_behemoth')) {
     const c = document.createElement('canvas');
     c.width = 128;

@@ -1,11 +1,9 @@
-import { TILE_SIZE, tileYToDepth } from '../config';
-import { BlockId, type BossHudState, type BossId, type MonsterKind } from '../types';
+import type { BossHudState, BossId, MonsterKind } from '../types';
 import type { WorldState } from '../world/WorldState';
 
-// 3종 보스전 매니저
-// 1. 거대 왕두더지 (mole_king, 150~240m 선택형 중보스)
-// 2. 방사능 거수 (fallout_behemoth, 분기② 0m 잿빛 지상 보스)
-// 3. 지구의 핵 (earth_core, 분기③ 2,000m 3페이즈 최종 보스)
+// Act 2 분기 보스전 매니저 (2종)
+// 1. 방사능 거수 (fallout_behemoth, 분기② 0m 잿빛 지상 보스)
+// 2. 지구의 핵 (earth_core, 분기③ 2,000m 3페이즈 최종 보스)
 
 interface BossProjectile {
   x: number;
@@ -61,16 +59,6 @@ const BOSS_META: Record<
     hitRadius: number;
   }
 > = {
-  mole_king: {
-    name: '거대 왕두더지',
-    subtitle: '지하 굴착의 폭군 · 선택형 중보스',
-    maxHp: 160,
-    tex: 'boss_mole_king',
-    anim: 'boss_mole_king_anim',
-    color: '#ff8c32',
-    scale: 1.35,
-    hitRadius: 44,
-  },
   fallout_behemoth: {
     name: '방사능 거수',
     subtitle: '잿빛 지상의 지배자 · 분기② 보스',
@@ -95,19 +83,12 @@ const BOSS_META: Record<
 
 export class BossManager {
   private scene: Phaser.Scene;
-  private world: WorldState;
-  private active: BossEntity | null = null;
   private projectiles: BossProjectile[] = [];
-  private spawnedMoleKing = false;
+  private active: BossEntity | null = null;
   private defeatedBosses: Set<BossId> = new Set();
 
-  constructor(scene: Phaser.Scene, world: WorldState) {
+  constructor(scene: Phaser.Scene, _world: WorldState) {
     this.scene = scene;
-    this.world = world;
-  }
-
-  hasSpawnedMoleKing(): boolean {
-    return this.spawnedMoleKing;
   }
 
   getActiveBoss(): BossHudState | null {
@@ -130,7 +111,6 @@ export class BossManager {
   spawnBoss(id: BossId, spawnX: number, spawnY: number): void {
     this.despawnBoss();
     const meta = BOSS_META[id];
-    if (id === 'mole_king') this.spawnedMoleKing = true;
 
     const sprite = this.scene.add
       .sprite(spawnX, spawnY, meta.tex, 0)
@@ -252,7 +232,6 @@ export class BossManager {
     playerX: number,
     playerY: number,
     onPlayerHit: (damage: number, knockX: number, bossId: BossId) => void,
-    onBreakTile: (tx: number, ty: number) => void,
     onSummonMinion: (kind: MonsterKind, wx: number, wy: number) => void
   ): void {
     // 투사체 업데이트
@@ -295,14 +274,7 @@ export class BossManager {
     const dy = playerY - b.y;
     const dist = Math.hypot(dx, dy);
 
-    if (b.id === 'mole_king') {
-      const pDepth = tileYToDepth(Math.floor(playerY / TILE_SIZE));
-      if (pDepth > 290 || dist > 38 * TILE_SIZE) {
-        this.despawnBoss();
-        return;
-      }
-      this.updateMoleKing(dt, b, dx, dist, onPlayerHit, onBreakTile);
-    } else if (b.id === 'fallout_behemoth') {
+    if (b.id === 'fallout_behemoth') {
       this.updateBehemoth(dt, b, dx, dy, dist, playerY, onPlayerHit);
     } else {
       this.updateEarthCore(dt, b, dx, dy, dist, playerX, playerY, onPlayerHit, onSummonMinion);
@@ -310,70 +282,6 @@ export class BossManager {
 
     b.sprite.setPosition(Math.round(b.x), Math.round(b.y));
     b.sprite.setFlipX(b.id !== 'earth_core' && b.facing < 0);
-  }
-
-  private updateMoleKing(
-    dt: number,
-    b: BossEntity,
-    dx: number,
-    dist: number,
-    onPlayerHit: (damage: number, knockX: number, bossId: BossId) => void,
-    onBreakTile: (tx: number, ty: number) => void
-  ): void {
-    b.stateTimer += dt;
-    b.attackTimer -= dt;
-
-    // 중력
-    b.vy = Math.min(340, b.vy + 720 * dt);
-    const nextY = b.y + b.vy * dt;
-    if (this.world.isSolid(Math.floor(b.x / TILE_SIZE), Math.floor((nextY + 26) / TILE_SIZE))) {
-      b.vy = 0;
-    } else {
-      b.y = nextY;
-    }
-
-    if (b.stunTimer > 0) {
-      b.stunTimer -= dt;
-      b.vx *= 0.85;
-      return;
-    }
-
-    if (b.actionMode === 'idle') {
-      b.facing = Math.sign(dx) || 1;
-      b.vx = b.facing * 45;
-      if (b.attackTimer <= 0) {
-        b.actionMode = 'charge';
-        b.stateTimer = 0;
-        b.vx = b.facing * 235;
-      }
-    } else if (b.actionMode === 'charge') {
-      const nextX = b.x + b.vx * dt;
-      const frontTx = Math.floor((nextX + b.facing * 34) / TILE_SIZE);
-      const midTy = Math.floor(b.y / TILE_SIZE);
-      const frontBlock = this.world.getTile(frontTx, midTy);
-      if (frontBlock === BlockId.GRANITE || frontBlock === BlockId.BEDROCK || frontBlock === BlockId.ANCIENT_METAL) {
-        // 단단한 암석에 박으면 스턴!
-        b.stunTimer = 1.3;
-        b.actionMode = 'idle';
-        b.attackTimer = 2.1;
-        b.vx = -b.facing * 60;
-      } else {
-        if (frontBlock !== BlockId.AIR) {
-          onBreakTile(frontTx, midTy);
-          onBreakTile(frontTx, midTy - 1);
-        }
-        b.x = nextX;
-      }
-      if (b.stateTimer >= 1.9) {
-        b.actionMode = 'idle';
-        b.attackTimer = 2.2;
-        b.stunTimer = 0.65;
-      }
-    }
-
-    if (dist < 44) {
-      onPlayerHit(14, b.facing * 220, b.id);
-    }
   }
 
   private updateBehemoth(
