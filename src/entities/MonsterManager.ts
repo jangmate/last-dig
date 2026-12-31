@@ -34,9 +34,9 @@ export class MonsterManager {
   }
 
   private getAllowedKind(depth: number): MonsterKind | null {
-    if (depth >= 180 && depth < 340) return 'mole';
-    if ((depth >= 340 && depth < 520) || (depth >= 720 && depth < 880)) return 'bat';
-    if (depth >= 880 && depth < 1005) return 'abyss_stalker';
+    if (depth >= 95 && depth < 250) return 'mole';
+    if ((depth >= 250 && depth < 450) || (depth >= 680 && depth < 860)) return 'bat';
+    if (depth >= 860 && depth < 1005) return 'abyss_stalker';
     return null;
   }
 

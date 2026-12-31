@@ -141,40 +141,40 @@ export function generateWorld(seed: number): WorldState {
         const nBase = noiseBase(tx * 0.08, ty * 0.08);
         const nOre = noiseOre(tx * 0.14 + 31.7, ty * 0.14 - 19.3);
 
-        // === 구간 1: 인트로 수직굴 (0 ~ 40m) — 완전 단단한 흙, 동굴 없음 ===
-        if (depth < 40) {
-          tiles[idx] = depth > 22 && nBase > 0.35 ? BlockId.HARD_DIRT : BlockId.DIRT;
+        // === 구간 1: 인트로 수직굴 (0 ~ 28m) — 압축된 초반 도입, 동굴 없음 ===
+        if (depth < 28) {
+          tiles[idx] = depth > 16 && nBase > 0.35 ? BlockId.HARD_DIRT : BlockId.DIRT;
           continue;
         }
 
-        // === 구간 2: 완만 지층 (40 ~ 180m) — 낙하 텀 없음, 머리 비우고 파기 ===
-        if (depth < 180) {
-          if (depth < 110) {
+        // === 구간 2: 완만 지층 (28 ~ 95m) — 낙하 텀 없음, 빠른 초반 파밍 ===
+        if (depth < 95) {
+          if (depth < 62) {
             tiles[idx] = nBase > 0.25 ? BlockId.HARD_DIRT : BlockId.DIRT;
           } else {
             tiles[idx] = nBase > 0.15 ? BlockId.STONE : BlockId.HARD_DIRT;
           }
           if (nOre > 0.68) tiles[idx] = BlockId.COAL;
-          else if (depth > 95 && nOre < -0.72) tiles[idx] = BlockId.IRON;
+          else if (depth > 55 && nOre < -0.72) tiles[idx] = BlockId.IRON;
           continue;
         }
 
-        // === 구간 3A: 두더지 굴 (180 ~ 340m) — 비스듬한 터널로 중간 단차 생성 ===
-        if (depth < 340) {
-          // 사선 방향 밴드 노이즈로 두더지가 파놓은 굴 표현
-          const tBand = Math.abs(noiseTunnel(tx * 0.065 + ty * 0.045, ty * 0.095 - tx * 0.02));
-          if (tBand < 0.17) {
+        // === 구간 3A: 두더지 굴 (95 ~ 250m) — 높이감 있는 수직 굴(7~12블록 낙하 피해!) ===
+        if (depth < 250) {
+          const shaft = Math.abs(noiseTunnel(tx * 0.085, ty * 0.032));
+          const shelf = Math.sin(ty * 0.36 + nBase * 1.3);
+          if (shaft < 0.22 && shelf < 0.58) {
             tiles[idx] = BlockId.AIR;
             continue;
           }
-          tiles[idx] = nBase > 0.22 ? BlockId.STONE : BlockId.HARD_DIRT;
+          tiles[idx] = nBase > 0.2 ? BlockId.STONE : BlockId.HARD_DIRT;
           if (nOre > 0.66) tiles[idx] = BlockId.IRON;
           else if (nOre < -0.74) tiles[idx] = BlockId.GOLD;
           continue;
         }
 
-        // === 구간 3B: 지하 협곡 (340 ~ 520m) — 높은 수직 단차 + 박쥐 ===
-        if (depth < 520) {
+        // === 구간 3B: 지하 협곡 (250 ~ 450m) — 높은 수직 단차 + 박쥐 ===
+        if (depth < 450) {
           const canyon = noiseTunnel(tx * 0.085, ty * 0.032);
           const ledge = noiseBase(tx * 0.11, ty * 0.14);
           if (Math.abs(canyon) < 0.2 && ledge < 0.38) {
@@ -187,8 +187,8 @@ export function generateWorld(seed: number): WorldState {
           continue;
         }
 
-        // === 구간 4: 심층 암반대 (520 ~ 720m) — 단단한 광석 밀집 (좋은 장비 필수!) ===
-        if (depth < 720) {
+        // === 구간 4: 심층 암반대 (450 ~ 680m) — 단단한 광석 밀집 (좋은 장비 필수!) ===
+        if (depth < 680) {
           const smallPocket = noiseTunnel(tx * 0.11, ty * 0.11);
           if (smallPocket > 0.74) {
             tiles[idx] = BlockId.AIR;
@@ -201,11 +201,10 @@ export function generateWorld(seed: number): WorldState {
           continue;
         }
 
-        // === 구간 5: 용암 지대 (720 ~ 880m) — 용암 웅덩이 + 박쥐 ===
-        if (depth < 880) {
+        // === 구간 5: 용암 지대 (680 ~ 860m) — 용암 웅덩이 + 박쥐 ===
+        if (depth < 860) {
           const cav = noiseTunnel(tx * 0.075, ty * 0.085);
           if (cav > 0.22) {
-            // 동굴 하단 띠에 용암 생성
             const poolNoise = Math.sin(tx * 0.22 + ty * 0.18);
             tiles[idx] = cav < 0.36 && poolNoise > 0.25 ? BlockId.LAVA : BlockId.AIR;
             continue;
@@ -215,7 +214,7 @@ export function generateWorld(seed: number): WorldState {
           continue;
         }
 
-        // === 구간 6: 최심층 주파 구간 (880 ~ 1,009m) — 어두운 협로 + 심층 몬스터 ===
+        // === 구간 6: 최심층 주파 구간 (860 ~ 1,009m) — 어두운 협로 + 심층 몬스터 ===
         const rush = noiseTunnel(tx * 0.09, ty * 0.065);
         if (Math.abs(rush) < 0.22) {
           tiles[idx] = BlockId.AIR;
@@ -228,9 +227,9 @@ export function generateWorld(seed: number): WorldState {
     // === 청크 내 매장 아이템 배치 (상자 없이 땅속에 매장 → 어둠 속 작은 반짝임!) ===
     const midDepth = tileYToDepth(cy * CHUNK_SIZE + CHUNK_SIZE / 2);
 
-    // 구간 1: 스폰 바로 아래 (tx=0, depth=26m) 확정 광부 모자 매장
-    if (cx === 0 && cy === Math.floor((SURFACE_Y + 26) / CHUNK_SIZE)) {
-      const targetTy = SURFACE_Y + 26;
+    // 구간 1: 스폰 바로 아래 (tx=0, depth=20m) 확정 광부 모자 매장
+    if (cx === 0 && cy === Math.floor((SURFACE_Y + 20) / CHUNK_SIZE)) {
+      const targetTy = SURFACE_Y + 20;
       const ly = targetTy - cy * CHUNK_SIZE;
       if (ly >= 0 && ly < CHUNK_SIZE) {
         const lx = 0; // cx === 0 -> tx === 0
@@ -239,25 +238,25 @@ export function generateWorld(seed: number): WorldState {
       }
     }
 
-    // 구간별 매장 아이템 수
+    // 구간별 매장 아이템 수 (짧아진 완만 지층 파밍 밀도 보강)
     let itemCount = 0;
     let zoneKey = 'easy';
-    if (midDepth >= 38 && midDepth < 180) {
-      itemCount = 3; // 완만 지층: 좌우로 자연스럽게 유인하는 넉넉한 기본 아이템
+    if (midDepth >= 26 && midDepth < 95) {
+      itemCount = 4;
       zoneKey = 'easy';
-    } else if (midDepth >= 180 && midDepth < 340) {
+    } else if (midDepth >= 95 && midDepth < 250) {
       itemCount = 2;
       zoneKey = 'mole_zone';
-    } else if (midDepth >= 340 && midDepth < 520) {
+    } else if (midDepth >= 250 && midDepth < 450) {
       itemCount = 2;
       zoneKey = 'canyon';
-    } else if (midDepth >= 520 && midDepth < 720) {
-      itemCount = 3; // 심층 암반대: 돌파용 상위 장비 적극 배치
+    } else if (midDepth >= 450 && midDepth < 680) {
+      itemCount = 3;
       zoneKey = 'hard_mine';
-    } else if (midDepth >= 720 && midDepth < 880) {
+    } else if (midDepth >= 680 && midDepth < 860) {
       itemCount = 2;
       zoneKey = 'lava';
-    } else if (midDepth >= 880 && midDepth < TARGET_DEPTH) {
+    } else if (midDepth >= 860 && midDepth < TARGET_DEPTH) {
       itemCount = 1;
       zoneKey = 'abyss_rush';
     }
@@ -267,7 +266,7 @@ export function generateWorld(seed: number): WorldState {
       const ly = rng.int(1, CHUNK_SIZE - 2);
       const tx = cx * CHUNK_SIZE + lx;
       const ty = cy * CHUNK_SIZE + ly;
-      if (ty <= SURFACE_Y + 20 || ty >= SURFACE_Y + TARGET_DEPTH) continue;
+      if (ty <= SURFACE_Y + 14 || ty >= SURFACE_Y + TARGET_DEPTH) continue;
       const b = tiles[ly * CHUNK_SIZE + lx] as BlockId;
       if (b === BlockId.AIR || b === BlockId.BEDROCK || b === BlockId.LAVA) continue;
       // 완만 지층 초반에서 중앙 바로 위(tx=0)보다 좌우에 자연스럽게 분포

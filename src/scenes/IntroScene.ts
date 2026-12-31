@@ -1,5 +1,5 @@
 import { PIXEL_FONT } from '../config';
-import { CHARACTER_DEFS, CHARACTER_ORDER } from '../graphics/CharacterSprites';
+import { CHARACTER_DEFS, CHARACTER_ORDER, CITIZEN_COUNT } from '../graphics/CharacterSprites';
 import { AudioSystem } from '../systems/AudioSystem';
 import { saveSystem } from '../systems/SaveSystem';
 import type { CharacterId } from '../types';
@@ -14,8 +14,7 @@ interface CrowdMember {
   x: number;
   dir: number;
   speed: number;
-  h: number;
-  col: number;
+  sprite: Phaser.GameObjects.Sprite;
   phase: number;
 }
 
@@ -54,16 +53,23 @@ export class IntroScene extends Phaser.Scene {
 
     this.gfx = this.add.graphics().setDepth(0);
 
-    // 혼란스러워하며 달아나는 시민 실루엣
+    // 혼란스러워하며 달아나는 픽셀아트 시민들 (실루엣 대신 5종 도트 캐릭터 스프라이트)
     this.crowd = [];
-    const cols = [0x1b2230, 0x26202e, 0x1e293b, 0x2b2433];
-    for (let i = 0; i < 22; i++) {
+    for (let i = 0; i < 16; i++) {
+      const cIdx = i % CITIZEN_COUNT;
+      const dir = i % 2 === 0 ? 1 : -1;
+      const scale = 1.55 + (i % 3) * 0.2;
+      const sprite = this.add
+        .sprite(0, 0, `citizen_${cIdx}`, 0)
+        .setScale(scale)
+        .setFlipX(dir < 0)
+        .setDepth(4);
+      sprite.play(`citizen_${cIdx}_run`);
       this.crowd.push({
-        x: Math.random(),
-        dir: i % 2 === 0 ? 1 : -1,
-        speed: 0.08 + Math.random() * 0.14,
-        h: 22 + Math.floor(Math.random() * 14),
-        col: cols[i % cols.length],
+        x: (i / 16) + Math.random() * 0.04,
+        dir,
+        speed: 0.075 + Math.random() * 0.125,
+        sprite,
         phase: Math.random() * Math.PI * 2,
       });
     }
@@ -94,6 +100,8 @@ export class IntroScene extends Phaser.Scene {
       this.pickupHero = null;
       this.pickupTool?.destroy();
       this.pickupTool = null;
+      for (const m of this.crowd) m.sprite.destroy();
+      this.crowd = [];
     });
   }
 
@@ -399,17 +407,17 @@ export class IntroScene extends Phaser.Scene {
     g.fillStyle(0x3a3242);
     g.fillRect(0, groundY, vw, 4);
 
-    // 혼란스러워하며 달아나는 군중
-    const crowdAlpha = this.stage === 'select' ? 0.25 : 0.85;
+    // 혼란스러워하며 달아나는 픽셀아트 시민 스프라이트
+    const crowdAlpha = this.stage === 'select' ? 0.28 : this.stage === 'zoom_pickup' ? 0.15 : 1.0;
     for (const m of this.crowd) {
       m.x += m.dir * m.speed * dt;
       if (m.x > 1.08) m.x = -0.08;
       if (m.x < -0.08) m.x = 1.08;
       const mx = m.x * vw;
       const bob = Math.abs(Math.sin(this.elapsed * 12 + m.phase)) * 4;
-      g.fillStyle(m.col, crowdAlpha);
-      g.fillRect(mx - 6, groundY - m.h - bob, 12, m.h);
-      g.fillCircle(mx, groundY - m.h - 6 - bob, 6);
+      const halfH = m.sprite.displayHeight / 2;
+      m.sprite.setPosition(Math.round(mx), Math.round(groundY - halfH + 2 - bob));
+      m.sprite.setAlpha(crowdAlpha);
     }
 
     // 1단계 → 3.4초 뒤 자동으로 캐릭터 선택 단계 전환

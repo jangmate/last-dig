@@ -530,9 +530,9 @@ export class GameScene extends Phaser.Scene {
     const wx = res.tx * TILE_SIZE + TILE_SIZE / 2;
     const wy = res.ty * TILE_SIZE + TILE_SIZE / 2;
 
-    // 1) 보장된 광부 모자 안전장치 (28m 이상에서 아직 기본 비상등이면 무조건 드롭!)
+    // 1) 보장된 광부 모자 안전장치 (22m 이상에서 아직 기본 비상등이면 무조건 드롭!)
     if (
-      tileYToDepth(res.ty) >= 28 &&
+      tileYToDepth(res.ty) >= 22 &&
       this.playerState.helmetId === 'basic_light'
     ) {
       this.drops.spawn(wx, wy, 'old_miner_hat', 1);
@@ -1119,13 +1119,13 @@ export class GameScene extends Phaser.Scene {
 
     if (depth >= 5 && this.logoStage === 'waiting') {
       this.logoStage = 'zoomed_out';
-      this.cameras.main.zoomTo(0.58, 2000, 'Sine.easeInOut');
+      this.cameras.main.zoomTo(0.58, 1900, 'Sine.easeInOut');
       eventBus.emit('introLogo:show', undefined);
-    } else if (depth >= 18 && this.logoStage === 'zoomed_out') {
+    } else if (depth >= 14 && this.logoStage === 'zoomed_out') {
       this.logoStage = 'returning';
-      this.cameras.main.zoomTo(1.0, 2200, 'Sine.easeInOut');
+      this.cameras.main.zoomTo(1.0, 2100, 'Sine.easeInOut');
       eventBus.emit('introLogo:hide', undefined);
-      this.time.delayedCall(2250, () => {
+      this.time.delayedCall(2150, () => {
         this.logoStage = 'done';
       });
     }

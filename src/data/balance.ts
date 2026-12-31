@@ -23,9 +23,9 @@ export const BALANCE = {
     wallJumpY: -395,
     climbSpeed: 140,
     // 낙하 높이 기반 확정 낙하 피해 (전략 핵심 요소)
-    fallSafeBlocks: 5.5, // 5.5블록 이하 안전
+    fallSafeBlocks: 5.0, // 5블록 이하 안전
     fallDamageBase: 6, // 안전 높이 초과 시 기본 충격
-    fallDamagePerBlock: 3.8, // 12~13블록 추락 시 약 31~35 HP!
+    fallDamagePerBlock: 3.8, // 7~11블록 추락 시 약 14~29 HP!
     fallDamageMax: 80,
     parachuteFallMult: 0.72,
     gravityFallMult: 0.60,
@@ -39,7 +39,7 @@ export const BALANCE = {
   mining: {
     baseReachTiles: 3.35,
     basePower: 1,
-    baseSpeed: 1.0,
+    baseSpeed: 0.62,
     hitCooldown: 0.03,
     pickupRadius: 28,
     magnetRadius: 68,

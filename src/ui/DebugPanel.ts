@@ -83,12 +83,12 @@ export class DebugPanel {
 
     const gZone = makeSec('구간 이동 / 시간');
     addBtn(gZone, '0m 지표', () => this.actions.teleportDepth(0));
-    addBtn(gZone, '80m 완만', () => this.actions.teleportDepth(80));
-    addBtn(gZone, '220m 두더지', () => this.actions.teleportDepth(220));
-    addBtn(gZone, '380m 협곡', () => this.actions.teleportDepth(380));
-    addBtn(gZone, '560m 암반대', () => this.actions.teleportDepth(560));
-    addBtn(gZone, '760m 용암', () => this.actions.teleportDepth(760));
-    addBtn(gZone, '900m 최심층', () => this.actions.teleportDepth(900));
+    addBtn(gZone, '50m 완만', () => this.actions.teleportDepth(50));
+    addBtn(gZone, '115m 두더지', () => this.actions.teleportDepth(115));
+    addBtn(gZone, '280m 협곡', () => this.actions.teleportDepth(280));
+    addBtn(gZone, '490m 암반대', () => this.actions.teleportDepth(490));
+    addBtn(gZone, '720m 용암', () => this.actions.teleportDepth(720));
+    addBtn(gZone, '890m 최심층', () => this.actions.teleportDepth(890));
     addBtn(gZone, '998m 엔딩직전', () => this.actions.teleportDepth(998));
     addBtn(gZone, '시간 +60초', () => this.actions.addTime(60));
     addBtn(gZone, '시간 00:05', () => this.actions.setTime(5), 'danger');

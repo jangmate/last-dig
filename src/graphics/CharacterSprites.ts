@@ -463,7 +463,115 @@ function generateMonsterTextures(scene: Phaser.Scene): void {
   }
 }
 
-/** 3종 캐릭터 / 헬멧 / 곡괭이 / 몬스터 텍스처 및 애니메이션 등록 */
+export const CITIZEN_COUNT = 5;
+
+interface CitizenPalette {
+  hair: string;
+  skin: string;
+  top: string;
+  bottom: string;
+  accent?: string;
+  longHair?: boolean;
+  cap?: string;
+  pack?: string;
+}
+
+const CITIZEN_PALETTES: CitizenPalette[] = [
+  // 0: 회색 정장 + 넥타이 직장인
+  { hair: '#231c18', skin: '#f5cba7', top: '#475569', bottom: '#334155', accent: '#ef4444' },
+  // 1: 빨간 후드티 + 배낭
+  { hair: '#3d281c', skin: '#f7d5b8', top: '#dc2626', bottom: '#1e3a5f', pack: '#78502e' },
+  // 2: 베이지 트렌치코트 + 긴 갈색 머리
+  { hair: '#5c3824', skin: '#fbe0c7', top: '#d6bc8b', bottom: '#524438', longHair: true },
+  // 3: 청록 점퍼 학생
+  { hair: '#1f2937', skin: '#f0c4a0', top: '#0d9488', bottom: '#334155', accent: '#facc15' },
+  // 4: 네이비 재킷 + 모자
+  { hair: '#2d2420', skin: '#e8bc96', top: '#1e3a8a', bottom: '#27272a', cap: '#64748b' },
+];
+
+function generateCitizenTextures(scene: Phaser.Scene): void {
+  CITIZEN_PALETTES.forEach((pal, idx) => {
+    const key = `citizen_${idx}`;
+    if (scene.textures.exists(key)) return;
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 32;
+    const ctx = c.getContext('2d')!;
+    ctx.imageSmoothingEnabled = false;
+
+    for (let f = 0; f < 2; f++) {
+      const ox = f * 32;
+      const bob = f === 1 ? 1 : 0;
+      const headY = 1 + bob;
+      const bodyY = 8 + bob;
+
+      // 긴 머리 뒤쪽
+      if (pal.longHair) {
+        px(ctx, ox, 0, 3, headY + 3, 2, 5, pal.hair);
+        px(ctx, ox, 0, 11, headY + 3, 2, 4, pal.hair);
+      }
+
+      // 배낭
+      if (pal.pack) {
+        px(ctx, ox, 0, 2, bodyY, 3, 5, pal.pack);
+      }
+
+      // 다리 달리기 교차
+      const lX = f === 0 ? 4 : 9;
+      const rX = f === 0 ? 10 : 4;
+      const lY = f === 0 ? 12 : 13;
+      const rY = f === 0 ? 13 : 12;
+      px(ctx, ox, 0, lX, lY, 2, 3, pal.bottom);
+      px(ctx, ox, 0, rX, rY, 2, 3, pal.bottom);
+      px(ctx, ox, 0, lX, lY + 2, 3, 1, '#1e1b18');
+      px(ctx, ox, 0, rX, rY + 2, 3, 1, '#1e1b18');
+
+      // 상의 몸통
+      px(ctx, ox, 0, 5, bodyY, 6, 5, pal.top);
+      if (pal.accent) {
+        px(ctx, ox, 0, 7, bodyY + 1, 2, 3, pal.accent);
+      }
+
+      // 당황해서 들어 올린 양팔!
+      const armY = f === 0 ? bodyY - 2 : bodyY - 1;
+      px(ctx, ox, 0, 3, armY, 2, 3, pal.top);
+      px(ctx, ox, 0, 3, armY - 1, 2, 1, pal.skin);
+      px(ctx, ox, 0, 11, armY + (f === 0 ? 1 : -1), 2, 3, pal.top);
+      px(ctx, ox, 0, 11, armY + (f === 0 ? 0 : -2), 2, 1, pal.skin);
+
+      // 머리 & 놀란 얼굴
+      px(ctx, ox, 0, 4, headY, 8, 7, '#221814');
+      px(ctx, ox, 0, 5, headY + 2, 6, 4, pal.skin);
+      px(ctx, ox, 0, 4, headY, 8, 2, pal.hair);
+      if (pal.cap) {
+        px(ctx, ox, 0, 4, headY, 9, 2, pal.cap);
+        px(ctx, ox, 0, 5, headY - 1 >= 0 ? headY - 1 : 0, 6, 1, pal.cap);
+      }
+
+      // 동그랗게 놀란 눈 & 벌린 입
+      px(ctx, ox, 0, 6, headY + 3, 1, 1, '#111');
+      px(ctx, ox, 0, 9, headY + 3, 1, 1, '#111');
+      px(ctx, ox, 0, 7, headY + 5, 2, 1, '#7f1d1d');
+    }
+
+    const tex = scene.textures.addCanvas(key, c)!;
+    tex.add(0, 0, 0, 0, 32, 32);
+    tex.add(1, 0, 32, 0, 32, 32);
+    if (!scene.anims.exists(`${key}_run`)) {
+      scene.anims.create({
+        key: `${key}_run`,
+        frames: [
+          { key, frame: 0 },
+          { key, frame: 1 },
+        ],
+        frameRate: 8,
+        repeat: -1,
+      });
+    }
+  });
+}
+
+/** 3종 캐릭터 / 헬멧 / 곡괭이 / 몬스터 / 시민 텍스처 및 애니메이션 등록 */
 export function generateCharacterTextures(scene: Phaser.Scene): void {
   const frameCount = 16;
 
@@ -531,4 +639,5 @@ export function generateCharacterTextures(scene: Phaser.Scene): void {
   }
 
   generateMonsterTextures(scene);
+  generateCitizenTextures(scene);
 }

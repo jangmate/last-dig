@@ -119,7 +119,7 @@ export const ITEM_DEFS: Record<ItemId, ItemDef> = {
   iron_pickaxe: {
     id: 'iron_pickaxe',
     name: '공사장 곡괭이',
-    description: '채굴 속도 +30%',
+    description: '채굴 속도 대폭 향상 (초기 곡괭이 대비 +70%)',
     category: 'pickaxe',
     rarity: 'uncommon',
     goldValue: 55,
