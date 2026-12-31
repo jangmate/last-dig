@@ -19,6 +19,8 @@ export interface GameEventMap {
   'ruin:discovered': { name: string; subtitle: string };
   'layer:changed': { name: string; subtitle: string; depth: number };
   'item:acquired': { itemId: ItemId; count: number; isNew: boolean };
+  'introLogo:show': void;
+  'introLogo:hide': void;
   'pause:toggle': boolean;
   'inventory:toggle': boolean;
   'settings:changed': void;

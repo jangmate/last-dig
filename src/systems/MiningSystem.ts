@@ -8,8 +8,8 @@ import type { TerrainManager } from '../world/TerrainManager';
 import type { WorldState } from '../world/WorldState';
 import type { AudioSystem } from './AudioSystem';
 
-// 마우스 커서 조준 채굴 시스템
-// 사거리 체크, 벽 뒤 채굴 방지, 픽셀 테두리 표시, 균열 단계, 연속 채굴, 3×3 고대 드릴
+// 방향 보정 스마트 채굴 + 근접 공격(두더지/박쥐/심층 괴물 타격) 시스템
+// - 에임을 정확히 두지 않아도 방향이 맞으면 가장 가까운 파괴 가능 블록에 자동 락온
 
 export interface MinedTileResult {
   tx: number;
@@ -34,6 +34,7 @@ export class MiningSystem {
   private activeTy = -1;
   private progress = 0;
   private hitSoundTimer = 0;
+  private meleeCooldown = 0;
   private isMining = false;
 
   targetTx = -1;
@@ -56,7 +57,6 @@ export class MiningSystem {
     this.swingArcGfx = scene.add.graphics().setDepth(49).setBlendMode(Phaser.BlendModes.ADD);
   }
 
-  /** 플레이어에서 대상 타일 사이에 다른 고체 벽이 끼어있는지 확인 (벽 뒤 채굴 방지) */
   private isBlockedByWall(px: number, py: number, tx: number, ty: number): boolean {
     const x1 = px / TILE_SIZE;
     const y1 = py / TILE_SIZE;
@@ -76,6 +76,40 @@ export class MiningSystem {
     return false;
   }
 
+  /** 조준 방향 원뿔(cone) 내에서 가장 가까운 채굴 가능 블록 탐색 */
+  private findAssistedTarget(
+    px: number,
+    py: number,
+    angle: number,
+    reach: number
+  ): { tx: number; ty: number } | null {
+    const offsets = [0, -0.16, 0.16, -0.32, 0.32, -0.46, 0.46];
+    let best: { tx: number; ty: number; score: number } | null = null;
+    const ptx = px / TILE_SIZE;
+    const pty = py / TILE_SIZE;
+
+    for (const off of offsets) {
+      const a = angle + off;
+      const dirX = Math.cos(a);
+      const dirY = Math.sin(a);
+      for (let d = 0.45; d <= reach; d += 0.28) {
+        const tx = Math.floor(ptx + dirX * d);
+        const ty = Math.floor(pty + dirY * d);
+        if (!this.world.inBounds(tx, ty)) break;
+        const b = this.world.getTile(tx, ty);
+        if (b === BlockId.AIR || !this.world.isSolid(tx, ty)) continue;
+        if (!isBlockBreakable(b)) break;
+        if (this.isBlockedByWall(px, py, tx, ty)) break;
+        const score = d + Math.abs(off) * 1.1;
+        if (!best || score < best.score) {
+          best = { tx, ty, score };
+        }
+        break;
+      }
+    }
+    return best ? { tx: best.tx, ty: best.ty } : null;
+  }
+
   update(
     dt: number,
     playerX: number,
@@ -85,7 +119,7 @@ export class MiningSystem {
     lmbHeld: boolean,
     state: PlayerState,
     onBlockBroken: (result: MinedTileResult) => void
-  ): { isMining: boolean; hitShake: number } {
+  ): { isMining: boolean; hitShake: number; justSwung: boolean } {
     this.targetGfx.clear();
     this.swingArcGfx.clear();
     if (this.swingArcTimer > 0) {
@@ -104,39 +138,69 @@ export class MiningSystem {
       this.swingArcGfx.strokePath();
     }
     this.hitSoundTimer = Math.max(0, this.hitSoundTimer - dt);
+    this.meleeCooldown = Math.max(0, this.meleeCooldown - dt);
 
     const pick = PICKAXE_DEFS[state.pickaxeId] ?? PICKAXE_DEFS.old_pickaxe;
     const reach = BALANCE.mining.baseReachTiles + pick.rangeBonus;
 
-    this.targetTx = Math.floor(pointerWorldX / TILE_SIZE);
-    this.targetTy = Math.floor(pointerWorldY / TILE_SIZE);
     this.aimAngle = Math.atan2(pointerWorldY - playerY, pointerWorldX - playerX);
 
-    const inBounds = this.world.inBounds(this.targetTx, this.targetTy);
-    const blockId = inBounds ? this.world.getTile(this.targetTx, this.targetTy) : BlockId.BEDROCK;
-    const dist = Math.hypot(
-      this.targetTx + 0.5 - playerX / TILE_SIZE,
-      this.targetTy + 0.5 - playerY / TILE_SIZE
-    );
-    const breakable = isBlockBreakable(blockId);
-    const blocked = inBounds && dist <= reach && this.isBlockedByWall(playerX, playerY, this.targetTx, this.targetTy);
+    // 1) 직접 마우스 커서 타일 검사
+    const rawTx = Math.floor(pointerWorldX / TILE_SIZE);
+    const rawTy = Math.floor(pointerWorldY / TILE_SIZE);
+    const rawInBounds = this.world.inBounds(rawTx, rawTy);
+    const rawBlock = rawInBounds ? this.world.getTile(rawTx, rawTy) : BlockId.BEDROCK;
+    const rawDist = Math.hypot(rawTx + 0.5 - playerX / TILE_SIZE, rawTy + 0.5 - playerY / TILE_SIZE);
+    const rawValid =
+      rawInBounds &&
+      rawBlock !== BlockId.AIR &&
+      isBlockBreakable(rawBlock) &&
+      rawDist <= reach &&
+      !this.isBlockedByWall(playerX, playerY, rawTx, rawTy);
 
-    this.targetValid = inBounds && blockId !== BlockId.AIR && breakable && dist <= reach && !blocked;
+    if (rawValid) {
+      this.targetTx = rawTx;
+      this.targetTy = rawTy;
+      this.targetValid = true;
+    } else {
+      // 2) 방향 보정 스마트 락온 — 방향만 맞으면 가장 가까운 블록을 자동 선택!
+      const assisted = this.findAssistedTarget(playerX, playerY, this.aimAngle, reach);
+      if (assisted) {
+        this.targetTx = assisted.tx;
+        this.targetTy = assisted.ty;
+        this.targetValid = true;
+      } else {
+        this.targetTx = rawTx;
+        this.targetTy = rawTy;
+        this.targetValid = false;
+      }
+    }
 
     // 대상 픽셀 테두리 표시
-    if (inBounds && blockId !== BlockId.AIR) {
+    if (this.world.inBounds(this.targetTx, this.targetTy) && this.targetValid) {
       const rx = this.targetTx * TILE_SIZE;
       const ry = this.targetTy * TILE_SIZE;
-      const col = this.targetValid ? 0xffd66b : 0xff456a;
-      this.targetGfx.lineStyle(2, col, this.targetValid ? 0.92 : 0.7);
+      this.targetGfx.lineStyle(2, 0xffd66b, 0.9);
       this.targetGfx.strokeRect(rx + 1, ry + 1, TILE_SIZE - 2, TILE_SIZE - 2);
-      if (this.targetValid) {
-        // 코너 강조 도트
-        this.targetGfx.fillStyle(0xffffff, 0.9);
-        this.targetGfx.fillRect(rx, ry, 4, 2);
-        this.targetGfx.fillRect(rx, ry, 2, 4);
-        this.targetGfx.fillRect(rx + TILE_SIZE - 4, ry + TILE_SIZE - 2, 4, 2);
-        this.targetGfx.fillRect(rx + TILE_SIZE - 2, ry + TILE_SIZE - 4, 2, 4);
+      this.targetGfx.fillStyle(0xffffff, 0.9);
+      this.targetGfx.fillRect(rx, ry, 4, 2);
+      this.targetGfx.fillRect(rx, ry, 2, 4);
+      this.targetGfx.fillRect(rx + TILE_SIZE - 4, ry + TILE_SIZE - 2, 4, 2);
+      this.targetGfx.fillRect(rx + TILE_SIZE - 2, ry + TILE_SIZE - 4, 2, 4);
+    }
+
+    let justSwung = false;
+    if (lmbHeld && this.meleeCooldown <= 0) {
+      this.meleeCooldown = 0.22;
+      justSwung = true;
+      if (!this.targetValid) {
+        // 허공/몬스터 대상 스윙 시각 효과
+        this.swingArcTimer = 0.12;
+        this.swingArcX = playerX + Math.cos(this.aimAngle) * 18;
+        this.swingArcY = playerY + Math.sin(this.aimAngle) * 18;
+        this.swingArcAngle = this.aimAngle;
+        this.swingArcColor = pick.color || 0xfff4b8;
+        this.audio.playSwing();
       }
     }
 
@@ -150,7 +214,7 @@ export class MiningSystem {
         this.activeTy = -1;
         this.progress = 0;
       }
-      return { isMining: false, hitShake: 0 };
+      return { isMining: lmbHeld, hitShake: 0, justSwung };
     }
 
     if (this.activeTx !== this.targetTx || this.activeTy !== this.targetTy) {
@@ -160,6 +224,7 @@ export class MiningSystem {
       this.progress = 0;
     }
 
+    const blockId = this.world.getTile(this.targetTx, this.targetTy);
     const def = BLOCK_DEFS[blockId];
     const hasOverheatCore = state.equippedGear.includes('overheat_core');
     const comboMult = hasOverheatCore
@@ -186,19 +251,13 @@ export class MiningSystem {
       this.swingArcY = this.targetTy * TILE_SIZE + TILE_SIZE / 2;
       this.swingArcAngle = this.aimAngle + Math.PI;
       this.swingArcColor = pick.color || 0xfff4b8;
-      this.particles.emitBlockChips(
-        this.swingArcX,
-        this.swingArcY,
-        def.chipColor,
-        3
-      );
+      this.particles.emitBlockChips(this.swingArcX, this.swingArcY, def.chipColor, 3);
       hitShake = 0.0018;
     }
 
     if (this.progress >= needed) {
       const effectiveCombo = hasOverheatCore ? state.comboCount : 0;
       const broken = this.breakTile(this.targetTx, this.targetTy, onBlockBroken, effectiveCombo);
-      // 고대 드릴(3×3 범위 채굴)
       if (broken && pick.aoeRadius > 0) {
         for (let dy = -pick.aoeRadius; dy <= pick.aoeRadius; dy++) {
           for (let dx = -pick.aoeRadius; dx <= pick.aoeRadius; dx++) {
@@ -213,10 +272,10 @@ export class MiningSystem {
       hitShake = 0.004;
     }
 
-    return { isMining: true, hitShake };
+    return { isMining: true, hitShake, justSwung };
   }
 
-  /** 즉시 단일 타일 파괴 (다이너마이트, 지각의 심장, 연쇄 균열 공용) */
+  /** 즉시 단일 타일 파괴 */
   breakTile(
     tx: number,
     ty: number,
@@ -229,8 +288,6 @@ export class MiningSystem {
 
     const def = BLOCK_DEFS[blockId];
     this.terrain.setTile(tx, ty, BlockId.AIR);
-    this.world.placedTorches.delete(this.world.toIndex(tx, ty));
-    this.terrain.removeTorchSprite(tx, ty);
 
     const cx = tx * TILE_SIZE + TILE_SIZE / 2;
     const cy = ty * TILE_SIZE + TILE_SIZE / 2;

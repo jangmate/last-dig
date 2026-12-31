@@ -54,29 +54,28 @@ export const BALANCE = {
     waveDuration: 1.0,
   },
 
-  // 조명 시스템
+  // 조명 시스템 (지하 완전 암전 + 어둠 속 작은 반짝임 감지)
   lighting: {
-    baseVisionRadius: 4,
-    baseDetectRadius: 3,
-    sunlightMaxDepth: 46,
-    ambientMin: 0.025, // 거의 완전한 어둠
+    baseVisionRadius: 3.6,
+    baseDetectRadius: 6.5,
+    sunlightMaxDepth: 34,
+    ambientMin: 0.0, // 지하 완전 암전
     updateIntervalMs: 33, // 약 30Hz 갱신으로 안정적 60FPS 유지
   },
 
-  // 시작 소지품
+  // 시작 소지품 (횃불 삭제)
   startingItems: {
-    dynamite: 3,
-    torch: 5,
+    dynamite: 2,
     medkit: 1,
   },
 
-  // 시간대별 환경 변화 기준 (남은 시간 초)
+  // 시간대별 환경 변화 기준 (6분 런 기준, 남은 시간 초)
   escalation: {
-    tremorLight: 420, // 7분
-    tremorMedium: 240, // 4분
-    redSky: 120, // 2분
-    critical: 60, // 1분
-    heartbeat: 30, // 30초
+    tremorLight: 270, // 4:30
+    tremorMedium: 160, // 2:40
+    redSky: 90, // 1:30
+    critical: 60, // 1:00
+    heartbeat: 30, // 0:30
   },
 
   // 낙석 스폰 주기 (초)

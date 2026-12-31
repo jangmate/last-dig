@@ -1,9 +1,9 @@
 import { PIXEL_FONT, RARITY_COLORS } from '../config';
 import { ITEM_DEFS } from '../data/items';
-import { RELIC_DEFS } from '../data/relics';
+import { getLayerByDepth } from '../data/layers';
 import type { ItemId, PlayerState } from '../types';
 
-// I / TAB 인벤토리 & 장비/유물 기록 오버레이
+// I / TAB 인벤토리 & 구간 생존 가이드 오버레이
 
 export class InventoryUI {
   readonly container: Phaser.GameObjects.Container;
@@ -13,7 +13,7 @@ export class InventoryUI {
   private visible = false;
   private scene: Phaser.Scene;
   private readonly modalW = 640;
-  private readonly modalH = 400;
+  private readonly modalH = 380;
 
   constructor(scene: Phaser.Scene, onClose: () => void) {
     this.scene = scene;
@@ -34,7 +34,7 @@ export class InventoryUI {
     panel.fillStyle(0x162030);
     panel.fillRect(x + 4, y + 4, w - 8, 34);
 
-    const title = scene.add.text(x + 18, y + 12, '인벤토리 및 탐사 기록  [I / TAB / ESC]', {
+    const title = scene.add.text(x + 18, y + 12, '인벤토리 및 생존 정보  [I / TAB / ESC]', {
       fontFamily: PIXEL_FONT,
       fontSize: '14px',
       color: '#ffd66b',
@@ -82,35 +82,33 @@ export class InventoryUI {
   refresh(state: PlayerState): void {
     this.content.removeAll(true);
 
-    // 좌측: 장착 장비
-    const equipTitle = this.scene.add.text(0, 0, '■ 장착 장비', {
-      fontFamily: PIXEL_FONT,
-      fontSize: '12px',
-      color: '#38bdf8',
-    });
-    this.content.add(equipTitle);
-
     const pick = ITEM_DEFS[state.pickaxeId];
     const hat = ITEM_DEFS[state.helmetId];
+    const layer = getLayerByDepth(state.depth);
+
+    this.content.add(
+      this.scene.add.text(0, 0, '■ 장착 장비', {
+        fontFamily: PIXEL_FONT,
+        fontSize: '12px',
+        color: '#38bdf8',
+      })
+    );
+
     const equipLines: { label: string; color: string }[] = [
-      { label: `곡괭이: ${pick.name}`, color: RARITY_COLORS[pick.rarity] },
-      { label: `시야장비: ${hat.name}`, color: RARITY_COLORS[hat.rarity] },
+      { label: `굴착 장비: ${pick.name}`, color: RARITY_COLORS[pick.rarity] },
+      { label: `시야 장비: ${hat.name}`, color: RARITY_COLORS[hat.rarity] },
       {
-        label: `시야 ${state.targetVisionRadius.toFixed(1)}블록 / 감지 ${state.itemDetectRadius.toFixed(1)}블록`,
+        label: `시야 ${state.targetVisionRadius.toFixed(1)}블록 / 채굴 속도 x${state.miningSpeed.toFixed(2)}`,
         color: '#cbd5e1',
       },
       {
-        label: `채굴 속도 x${state.miningSpeed.toFixed(2)} / 이동 x${state.moveSpeedMult.toFixed(2)}`,
-        color: '#cbd5e1',
-      },
-      {
-        label: `공명 범위 ${state.resonanceRadius} / 쿨다운 ${state.resonanceCooldownMax.toFixed(1)}초`,
-        color: '#7dd3fc',
+        label: `퀵슬롯 수납: ${state.maxQuickSlots}칸 ${state.maxQuickSlots >= 5 ? '(벨트 장착됨)' : '(벨트로 +2칸)'}`,
+        color: '#ffd66b',
       },
     ];
     equipLines.forEach((line, i) => {
       this.content.add(
-        this.scene.add.text(4, 24 + i * 20, line.label, {
+        this.scene.add.text(4, 24 + i * 21, line.label, {
           fontFamily: PIXEL_FONT,
           fontSize: '11px',
           color: line.color,
@@ -118,9 +116,8 @@ export class InventoryUI {
       );
     });
 
-    // 패시브 장비 목록
     this.content.add(
-      this.scene.add.text(0, 134, '■ 보유 탐험·이동 장비', {
+      this.scene.add.text(0, 126, '■ 보유 보조 장비', {
         fontFamily: PIXEL_FONT,
         fontSize: '12px',
         color: '#4ade80',
@@ -128,17 +125,17 @@ export class InventoryUI {
     );
     if (state.equippedGear.length === 0) {
       this.content.add(
-        this.scene.add.text(4, 156, '아직 획득한 보조 장비가 없습니다.', {
+        this.scene.add.text(4, 148, '아직 획득한 보조 장비가 없습니다.', {
           fontFamily: PIXEL_FONT,
           fontSize: '10px',
           color: '#64748b',
         })
       );
     } else {
-      state.equippedGear.slice(0, 4).forEach((id, i) => {
+      state.equippedGear.slice(0, 6).forEach((id, i) => {
         const d = ITEM_DEFS[id];
         this.content.add(
-          this.scene.add.text(4, 156 + i * 17, `• ${d.name} (${d.description})`, {
+          this.scene.add.text(4, 148 + i * 18, `• ${d.name} (${d.description})`, {
             fontFamily: PIXEL_FONT,
             fontSize: '10px',
             color: RARITY_COLORS[d.rarity],
@@ -147,31 +144,9 @@ export class InventoryUI {
       });
     }
 
-    // 좌측 하단: 낙하 생존 가이드
+    // 우측: 보유 소비 아이템 / 광석
     this.content.add(
-      this.scene.add.text(0, 236, '■ 낙하 생존 전략', {
-        fontFamily: PIXEL_FONT,
-        fontSize: '12px',
-        color: '#ffd66b',
-      })
-    );
-    this.content.add(
-      this.scene.add.text(
-        4,
-        258,
-        '• 5.5블록 이상 추락 시 높이 비례 낙하 피해!\n• 벽에 붙어 슬라이드하거나 계단식으로 파 내려가세요.\n• 낙하산 · 중력 장화 · 등반 장갑 · 이단 점프 활용.',
-        {
-          fontFamily: PIXEL_FONT,
-          fontSize: '10px',
-          color: '#cbd5e1',
-          lineSpacing: 5,
-        }
-      )
-    );
-
-    // 우측: 광물 & 소비 아이템
-    this.content.add(
-      this.scene.add.text(320, 0, '■ 보유 아이템 / 광물', {
+      this.scene.add.text(320, 0, '■ 보유 아이템', {
         fontFamily: PIXEL_FONT,
         fontSize: '12px',
         color: '#ff8c32',
@@ -180,12 +155,12 @@ export class InventoryUI {
 
     const invEntries = (Object.entries(state.inventory) as [ItemId, number][])
       .filter(([id, cnt]) => cnt > 0 && ITEM_DEFS[id]?.stackable)
-      .slice(0, 12);
+      .slice(0, 10);
 
     invEntries.forEach(([id, cnt], i) => {
       const def = ITEM_DEFS[id];
-      const col = i >= 6 ? 1 : 0;
-      const row = i % 6;
+      const col = i >= 5 ? 1 : 0;
+      const row = i % 5;
       const ix = 322 + col * 142;
       const iy = 26 + row * 28;
       this.content.add(this.scene.add.image(ix + 10, iy + 8, def.iconKey).setScale(0.8));
@@ -198,36 +173,34 @@ export class InventoryUI {
       );
     });
 
-    // 우측 하단: 핵심 유물
+    // 우측 하단: 구간 생존 가이드
     this.content.add(
-      this.scene.add.text(320, 210, '■ 핵심 유물 기록', {
+      this.scene.add.text(320, 190, `■ 현재 구간: ${layer.name}`, {
         fontFamily: PIXEL_FONT,
         fontSize: '12px',
         color: '#ffd66b',
       })
     );
-
-    const allRelics: ('sun_shard' | 'moon_shard' | 'star_shard' | 'ancient_core')[] = [
-      'sun_shard',
-      'moon_shard',
-      'star_shard',
-      'ancient_core',
-    ];
-    allRelics.forEach((rid, i) => {
-      const has = state.relics.includes(rid);
-      const rdef = RELIC_DEFS[rid];
-      this.content.add(
-        this.scene.add.text(
-          324,
-          236 + i * 24,
-          has ? `★ ${rdef.name} — ${rdef.effectText}` : `□ ${rdef.isHidden ? '??? (비밀 유물)' : `${rdef.name} (${rdef.minDepth}~${rdef.maxDepth}m)`}`,
-          {
-            fontFamily: PIXEL_FONT,
-            fontSize: '10px',
-            color: has ? '#ffd66b' : '#64748b',
-          }
-        )
-      );
-    });
+    this.content.add(
+      this.scene.add.text(
+        324,
+        214,
+        [
+          '• 0~40m   수직굴 (로고 & 광부 모자)',
+          '• 40~180m 완만 지층 (반짝임 파밍)',
+          '• 180~340m 두더지 굴 (고기=체력회복)',
+          '• 340~520m 지하 협곡 (높은 낙차+박쥐)',
+          '• 520~720m 심층 암반대 (장비 돌파)',
+          '• 720~880m 용암 지대 (열기+박쥐)',
+          '• 880~1000m 최심층 (심층 괴물)',
+        ].join('\n'),
+        {
+          fontFamily: PIXEL_FONT,
+          fontSize: '10px',
+          color: '#cbd5e1',
+          lineSpacing: 4,
+        }
+      )
+    );
   }
 }

@@ -1,7 +1,6 @@
-import type { CutsceneMilestoneId, EndingId, ItemId } from '../types';
+import type { CutsceneMilestoneId, EndingId, ItemId, MonsterKind } from '../types';
 
-// 개발 환경 전용(import.meta.env.DEV) F3 디버그 패널
-// 배포 빌드에서는 생성되지 않음
+// 개발 환경 전용(import.meta.env.DEV) F3 디버그 패널 — 6구간 이동 & 몬스터 스폰 지원
 
 export interface DebugActions {
   getStats: () => {
@@ -20,15 +19,12 @@ export interface DebugActions {
   addTime: (sec: number) => void;
   setTime: (sec: number) => void;
   teleportDepth: (depth: number) => void;
-  teleportRuin: () => void;
-  teleportAltar: () => void;
-  teleportChasm: () => void;
+  spawnMonster: (kind: MonsterKind) => void;
   giveItem: (id: ItemId, count: number) => void;
   nextHelmet: () => void;
   nextPickaxe: () => void;
   toggleGodMode: () => void;
   toggleFullbright: () => void;
-  giveAllRelics: () => void;
   triggerCutscene: (id: CutsceneMilestoneId) => void;
   triggerEnding: (id: EndingId) => void;
   regenMap: () => void;
@@ -85,39 +81,33 @@ export class DebugPanel {
       return b;
     };
 
-    const gTime = makeSec('시간 / 깊이 이동');
-    addBtn(gTime, '시간 +60초', () => this.actions.addTime(60));
-    addBtn(gTime, '시간 01:05', () => this.actions.setTime(65));
-    addBtn(gTime, '깊이 0m', () => this.actions.teleportDepth(0));
-    addBtn(gTime, '깊이 300m', () => this.actions.teleportDepth(300));
-    addBtn(gTime, '깊이 600m', () => this.actions.teleportDepth(600));
-    addBtn(gTime, '1000m 시설', () => this.actions.teleportDepth(1000));
-    addBtn(gTime, '유적 이동', () => this.actions.teleportRuin());
-    addBtn(gTime, '도박 제단 이동', () => this.actions.teleportAltar());
-    addBtn(gTime, '단층(60m) 이동', () => this.actions.teleportChasm());
+    const gZone = makeSec('구간 이동 / 시간');
+    addBtn(gZone, '0m 지표', () => this.actions.teleportDepth(0));
+    addBtn(gZone, '80m 완만', () => this.actions.teleportDepth(80));
+    addBtn(gZone, '220m 두더지', () => this.actions.teleportDepth(220));
+    addBtn(gZone, '380m 협곡', () => this.actions.teleportDepth(380));
+    addBtn(gZone, '560m 암반대', () => this.actions.teleportDepth(560));
+    addBtn(gZone, '760m 용암', () => this.actions.teleportDepth(760));
+    addBtn(gZone, '900m 최심층', () => this.actions.teleportDepth(900));
+    addBtn(gZone, '998m 엔딩직전', () => this.actions.teleportDepth(998));
+    addBtn(gZone, '시간 +60초', () => this.actions.addTime(60));
+    addBtn(gZone, '시간 00:05', () => this.actions.setTime(5), 'danger');
 
-    const gItem = makeSec('장비 / 아이템 / 유물');
+    const gItem = makeSec('장비 / 아이템 / 몬스터');
     addBtn(gItem, '광부 모자↑', () => this.actions.nextHelmet());
-    addBtn(gItem, '곡괭이↑', () => this.actions.nextPickaxe());
-    addBtn(gItem, '다이너마이트+5', () => this.actions.giveItem('dynamite', 5));
-    addBtn(gItem, '고대의 시계+1', () => this.actions.giveItem('ancient_clock', 1));
-    addBtn(gItem, '시간정지+1', () => this.actions.giveItem('time_freeze', 1));
-    addBtn(gItem, '과열 코어+1', () => this.actions.giveItem('overheat_core', 1));
-    addBtn(gItem, '유물+코어 올클', () => this.actions.giveAllRelics());
+    addBtn(gItem, '채굴 장비↑', () => this.actions.nextPickaxe());
+    addBtn(gItem, '유틸 벨트', () => this.actions.giveItem('utility_belt', 1));
+    addBtn(gItem, '완충 신발', () => this.actions.giveItem('padded_boots', 1));
+    addBtn(gItem, '붕대+3', () => this.actions.giveItem('bandage', 3));
+    addBtn(gItem, '두더지 스폰', () => this.actions.spawnMonster('mole'));
+    addBtn(gItem, '박쥐 스폰', () => this.actions.spawnMonster('bat'));
+    addBtn(gItem, '심층괴물 스폰', () => this.actions.spawnMonster('abyss_stalker'));
 
     const gMode = makeSec('토글 / 월드');
     addBtn(gMode, '무적 토글', () => this.actions.toggleGodMode());
     addBtn(gMode, '전체조명 토글', () => this.actions.toggleFullbright());
     addBtn(gMode, '맵 재생성', () => this.actions.regenMap());
     addBtn(gMode, '세이브 초기화', () => this.actions.resetSave(), 'danger');
-
-    const gCut = makeSec('컷신 / 엔딩 테스트');
-    addBtn(gCut, '08:00 상승', () => this.actions.triggerCutscene('ascent'));
-    addBtn(gCut, '06:00 비행', () => this.actions.triggerCutscene('flight'));
-    addBtn(gCut, '02:00 하강', () => this.actions.triggerCutscene('descent'));
-    addBtn(gCut, '00:30 두절', () => this.actions.triggerCutscene('signal_lost'));
-    addBtn(gCut, '00:00 폭발', () => this.actions.setTime(0.5), 'danger');
-    addBtn(gCut, '엔딩04 테스트', () => this.actions.triggerEnding('new_civilization'));
 
     document.body.appendChild(el);
     this.el = el;

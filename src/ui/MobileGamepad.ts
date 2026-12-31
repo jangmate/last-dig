@@ -2,8 +2,6 @@
 
 export type MobilePadAction =
   | 'jump'
-  | 'q'
-  | 'e'
   | 'f'
   | 'inv'
   | 'esc'
@@ -21,8 +19,6 @@ export interface MobilePadState {
 }
 
 export interface MobileHudSync {
-  resonanceCd: number;
-  canInteract: boolean;
   lightOn: boolean;
 }
 
@@ -49,9 +45,6 @@ export class MobileGamepad {
   private joystickEl: HTMLDivElement;
   private knobEl: HTMLDivElement;
   private dirHints: Record<'up' | 'down' | 'left' | 'right', HTMLElement>;
-  private resBtn: HTMLButtonElement;
-  private resSub: HTMLElement;
-  private interactBtn: HTMLButtonElement;
   private lightBtn: HTMLButtonElement;
   private fsBtn: HTMLButtonElement;
 
@@ -216,11 +209,6 @@ export class MobileGamepad {
       return { btn, subEl };
     };
 
-    const interact = makeCircleBtn('interact', 'E', '상호', {
-      onDown: () => this.onAction('e'),
-    });
-    this.interactBtn = interact.btn;
-
     makeCircleBtn('use', '⚡', '사용', {
       onDown: () => this.onAction('useItem'),
     });
@@ -234,12 +222,6 @@ export class MobileGamepad {
         this.state.jumpHeld = false;
       },
     });
-
-    const res = makeCircleBtn('res', 'Q', '공명', {
-      onDown: () => this.onAction('q'),
-    });
-    this.resBtn = res.btn;
-    this.resSub = res.subEl;
 
     makeCircleBtn('dig', '⛏', '채굴', {
       onDown: () => {
@@ -327,10 +309,6 @@ export class MobileGamepad {
 
   updateHudState(sync: MobileHudSync): void {
     if (!this.active) return;
-    const ready = sync.resonanceCd <= 0;
-    this.resBtn.classList.toggle('cooldown', !ready);
-    this.resSub.textContent = ready ? '공명' : `${Math.ceil(sync.resonanceCd)}s`;
-    this.interactBtn.classList.toggle('ready', sync.canInteract);
     this.lightBtn.classList.toggle('on', sync.lightOn);
   }
 

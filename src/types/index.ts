@@ -55,6 +55,21 @@ export interface BlockDef {
   tileRow: number; // 타일셋 이미지의 행 인덱스
 }
 
+/** 선택 가능한 생존자 캐릭터 ID */
+export type CharacterId = 'young_man' | 'redhead_woman' | 'bearded_man';
+
+/** 생존자 캐릭터 정의 */
+export interface CharacterDef {
+  id: CharacterId;
+  name: string;
+  role: string;
+  description: string;
+  accentColor: string;
+}
+
+/** 몬스터 종류 */
+export type MonsterKind = 'mole' | 'bat' | 'abyss_stalker';
+
 /** 아이템 희귀도 */
 export type Rarity =
   | 'common'
@@ -112,6 +127,8 @@ export type ItemId =
   | 'gravity_boots'
   // 소비 아이템
   | 'medkit'
+  | 'bandage'
+  | 'mole_meat'
   | 'energy_drink'
   | 'dynamite'
   | 'large_dynamite'
@@ -120,6 +137,8 @@ export type ItemId =
   | 'ancient_clock'
   | 'time_freeze'
   // 탐험/특수 장비
+  | 'padded_boots'
+  | 'utility_belt'
   | 'mineral_detector'
   | 'resonance_amplifier'
   | 'relic_compass'
@@ -218,14 +237,15 @@ export interface RelicDef {
   isHidden?: boolean;
 }
 
-/** 지층 ID */
+/** 지층 ID (새로운 6~7단계 레벨 구조) */
 export type LayerId =
-  | 'living'
-  | 'mine'
-  | 'ruin'
-  | 'deep_cave'
+  | 'intro'
+  | 'easy'
+  | 'mole_zone'
+  | 'canyon'
+  | 'hard_mine'
   | 'lava'
-  | 'forgotten';
+  | 'abyss_rush';
 
 /** 지층 정의 */
 export interface LayerDef {
@@ -382,6 +402,7 @@ export interface QuickSlotEntry {
 
 /** 플레이어 상태 */
 export interface PlayerState {
+  characterId: CharacterId;
   hp: number;
   maxHp: number;
   gold: number;
@@ -393,6 +414,7 @@ export interface PlayerState {
   relics: RelicId[];
   inventory: Partial<Record<ItemId, number>>;
   quickSlots: (QuickSlotEntry | null)[];
+  maxQuickSlots: number;
   selectedSlot: number;
   lightEnabled: boolean;
   visionRadius: number;

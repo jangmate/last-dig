@@ -1,21 +1,19 @@
-import { TILE_SIZE, WORLD_HEIGHT, WORLD_WIDTH, tileYToDepth } from '../config';
-import { BALANCE } from '../data/balance';
+import { TILE_SIZE, WORLD_HEIGHT } from '../config';
 import { BLOCK_DEFS } from '../data/blocks';
 import { HELMET_DEFS } from '../data/equipment';
-import { getLayerByDepth } from '../data/layers';
 import type { DynamicLightSource, PlayerState } from '../types';
 import type { WorldState } from '../world/WorldState';
 import { SunlightSystem } from './SunlightSystem';
 
 // 지형 차폐(레이캐스트) 기반 동적 컬러 라이트맵 계산 시스템
-// 전체 맵이 아닌 화면 주변 타일 윈도우만 계산하여 60FPS 유지
+// 지하 기본 완전 암전(0,0,0) + 좌우 무제한 뷰포트 윈도우 처리
 
 export interface LightGridResult {
   startX: number;
   startY: number;
   width: number;
   height: number;
-  rgb: Uint8ClampedArray; // (width * height * 3)
+  rgb: Uint8ClampedArray;
 }
 
 export class LightingSystem {
@@ -24,7 +22,6 @@ export class LightingSystem {
   private time = 0;
   fullbright = false;
 
-  // 재사용 버퍼
   private rgbBuffer: Uint8ClampedArray = new Uint8ClampedArray(0);
   private width = 0;
   private height = 0;
@@ -36,7 +33,6 @@ export class LightingSystem {
     this.sunlight = new SunlightSystem(world);
   }
 
-  /** 타일 좌표 (ax,ay) -> (bx,by) 사이가 고체 벽으로 막혔는지 체크 (DDA 간이 레이캐스트) */
   private isLineBlocked(ax: number, ay: number, bx: number, by: number): boolean {
     const dx = bx - ax;
     const dy = by - ay;
@@ -64,10 +60,9 @@ export class LightingSystem {
   ): void {
     if (lx < 0 || lx >= this.width || ly < 0 || ly >= this.height) return;
     const i = (ly * this.width + lx) * 3;
-    // max + 약간의 가산 블렌딩으로 과포화 방지하면서 컬러 유지
-    const nr = Math.min(255, Math.max(this.rgbBuffer[i], Math.round(r * intensity)) + Math.round(r * intensity * 0.14));
-    const ng = Math.min(255, Math.max(this.rgbBuffer[i + 1], Math.round(g * intensity)) + Math.round(g * intensity * 0.14));
-    const nb = Math.min(255, Math.max(this.rgbBuffer[i + 2], Math.round(b * intensity)) + Math.round(b * intensity * 0.14));
+    const nr = Math.min(255, Math.max(this.rgbBuffer[i], Math.round(r * intensity)) + Math.round(r * intensity * 0.12));
+    const ng = Math.min(255, Math.max(this.rgbBuffer[i + 1], Math.round(g * intensity)) + Math.round(g * intensity * 0.12));
+    const nb = Math.min(255, Math.max(this.rgbBuffer[i + 2], Math.round(b * intensity)) + Math.round(b * intensity * 0.12));
     this.rgbBuffer[i] = nr;
     this.rgbBuffer[i + 1] = ng;
     this.rgbBuffer[i + 2] = nb;
@@ -110,12 +105,11 @@ export class LightingSystem {
 
         if (dist > effectiveRadius) continue;
 
-        let power = Math.pow(1 - dist / effectiveRadius, 1.35) * src.intensity;
+        let power = Math.pow(1 - dist / effectiveRadius, 1.4) * src.intensity;
 
         if (checkOcclusion && dist > 1.2) {
           const blocked = this.isLineBlocked(src.x, src.y, tx + 0.5, ty + 0.5);
           if (blocked) {
-            // 벽 바로 표면은 약하게 비추고 그 뒤는 완전히 차폐
             if (this.world.isOpaque(tx, ty)) {
               const adj = !this.isLineBlocked(
                 src.x,
@@ -123,9 +117,9 @@ export class LightingSystem {
                 tx + 0.5 - (dx / dist) * 0.85,
                 ty + 0.5 - (dy / dist) * 0.85
               );
-              power *= adj ? 0.58 : 0.04;
+              power *= adj ? 0.54 : 0.0;
             } else {
-              power *= 0.03;
+              power *= 0.0;
             }
           }
         }
@@ -173,23 +167,12 @@ export class LightingSystem {
       };
     }
 
-    // 1. 기본 암흑 + 지층별 미세 환경광
-    for (let ly = 0; ly < this.height; ly++) {
-      const ty = this.startY + ly;
-      const depth = tileYToDepth(ty);
-      const amb = Math.max(BALANCE.lighting.ambientMin, getLayerByDepth(depth).ambientLight);
-      const baseV = Math.round(amb * 255);
-      for (let lx = 0; lx < this.width; lx++) {
-        const i = (ly * this.width + lx) * 3;
-        this.rgbBuffer[i] = baseV;
-        this.rgbBuffer[i + 1] = Math.round(baseV * 1.05);
-        this.rgbBuffer[i + 2] = Math.round(baseV * 1.25);
-      }
-    }
+    // 1. 기본 완전 암전 (0, 0, 0)
+    this.rgbBuffer.fill(0);
 
-    // 2. 태양광 (시간 경과에 따라 따뜻한 낮 → 붉은 위기 색조)
+    // 2. 태양광 (지표면 및 수직 갱도 입구만)
     const sunGrid = this.sunlight.computeWindow(this.startX, this.startY, this.width, this.height);
-    const sunR = Math.round(255);
+    const sunR = 255;
     const sunG = Math.round(244 - dangerRatio * 135);
     const sunB = Math.round(220 - dangerRatio * 145);
     for (let i = 0; i < sunGrid.length; i++) {
@@ -201,17 +184,15 @@ export class LightingSystem {
       this.rgbBuffer[bi + 2] = Math.max(this.rgbBuffer[bi + 2], Math.round(sunB * s));
     }
 
-    // 3. 플레이어 조명 (지형 차폐 + 미세 흔들림 + 헤드램프 부채꼴)
+    // 3. 플레이어 조명 (비상등 / 광부 모자)
     if (playerState.lightEnabled) {
       const helmet = HELMET_DEFS[playerState.helmetId] ?? HELMET_DEFS.basic_light;
       const flicker =
         1 + Math.sin(this.time * 6.5) * 0.025 + Math.sin(this.time * 13.7) * 0.015;
-      const pxTile = playerX / TILE_SIZE;
-      const pyTile = (playerY - 4) / TILE_SIZE;
       this.applyRadialSource(
         {
-          x: pxTile,
-          y: pyTile,
+          x: playerX / TILE_SIZE,
+          y: (playerY - 4) / TILE_SIZE,
           radius: playerState.visionRadius * flicker,
           color: helmet.lightColor,
           intensity: 1.05,
@@ -223,15 +204,12 @@ export class LightingSystem {
       );
     }
 
-    // 4. 화면 내 환경 광원 (용암, 수정, 버섯, 고대 문양, 보물상자, 설치된 횃불)
-    const torchFlicker = 0.94 + Math.sin(this.time * 9.2) * 0.06;
+    // 4. 환경 광원 (용암 / 미세 결정 / 버섯) — 횃불 제거
     for (let ly = 0; ly < this.height; ly++) {
       const ty = this.startY + ly;
       if (ty < 0 || ty >= WORLD_HEIGHT) continue;
       for (let lx = 0; lx < this.width; lx++) {
         const tx = this.startX + lx;
-        if (tx < 0 || tx >= WORLD_WIDTH) continue;
-
         const blockId = this.world.getTile(tx, ty);
         const def = BLOCK_DEFS[blockId];
         if (def.lightEmission > 0) {
@@ -239,24 +217,11 @@ export class LightingSystem {
             {
               x: tx + 0.5,
               y: ty + 0.5,
-              radius: 2.4 + def.lightEmission * 3.1,
+              radius: 2.0 + def.lightEmission * 3.0,
               color: def.lightColor,
-              intensity: def.lightEmission * 0.95,
+              intensity: def.lightEmission * 0.92,
             },
             false
-          );
-        }
-
-        if (this.world.placedTorches.has(this.world.toIndex(tx, ty))) {
-          this.applyRadialSource(
-            {
-              x: tx + 0.5,
-              y: ty + 0.4,
-              radius: 6.2 * torchFlicker,
-              color: 0xff9b42,
-              intensity: 1.05,
-            },
-            true
           );
         }
       }

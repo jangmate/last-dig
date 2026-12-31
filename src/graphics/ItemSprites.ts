@@ -93,6 +93,10 @@ function drawItemIcon(ctx: CanvasRenderingContext2D, id: ItemId): void {
         px(ctx, 4, 2, 1, 2, '#f1f5f9');
         px(ctx, 6, 2, 1, 2, '#f1f5f9');
         px(ctx, 8, 2, 1, 2, '#f1f5f9');
+      } else if (id === 'padded_boots') {
+        px(ctx, 3, 3, 4, 5, '#4ade80');
+        px(ctx, 3, 7, 7, 3, '#22c55e');
+        px(ctx, 3, 9, 7, 2, '#fef08a'); // 충격 완충창
       } else {
         const boot =
           id === 'spring_boots'
@@ -162,6 +166,15 @@ function drawItemIcon(ctx: CanvasRenderingContext2D, id: ItemId): void {
         px(ctx, 4, 1, 4, 2, '#94a3b8');
         px(ctx, 5, 4, 2, 4, '#ef4444');
         px(ctx, 4, 5, 4, 2, '#ef4444');
+      } else if (id === 'bandage') {
+        px(ctx, 2, 4, 8, 4, '#f8fafc');
+        px(ctx, 4, 4, 4, 4, '#cbd5e1');
+        px(ctx, 5, 5, 2, 2, '#ef4444');
+      } else if (id === 'mole_meat') {
+        px(ctx, 2, 4, 7, 5, '#be4b4b');
+        px(ctx, 3, 3, 5, 2, '#d66e6e');
+        px(ctx, 4, 5, 2, 2, '#f8d2c8');
+        px(ctx, 9, 5, 2, 2, '#f1f5f9'); // 뼈
       } else if (id === 'energy_drink') {
         px(ctx, 4, 2, 4, 8, '#22c55e');
         px(ctx, 4, 2, 4, 1, '#e2e8f0');
@@ -205,6 +218,13 @@ function drawItemIcon(ctx: CanvasRenderingContext2D, id: ItemId): void {
     }
 
     default: {
+      if (id === 'utility_belt') {
+        px(ctx, 1, 4, 10, 3, '#784c28');
+        px(ctx, 2, 6, 3, 3, '#9a6234');
+        px(ctx, 7, 6, 3, 3, '#9a6234');
+        px(ctx, 5, 4, 2, 3, '#ffd66b'); // 금색 버클
+        break;
+      }
       if (id === 'overheat_core') {
         // 불꽃처럼 과열된 고대 기계 코어
         px(ctx, 2, 2, 8, 8, '#3b1510');

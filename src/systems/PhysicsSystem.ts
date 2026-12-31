@@ -1,4 +1,4 @@
-import { TILE_SIZE, WORLD_HEIGHT, WORLD_WIDTH } from '../config';
+import { TILE_SIZE, WORLD_HEIGHT } from '../config';
 import { BALANCE } from '../data/balance';
 import type { Player } from '../entities/Player';
 import type { PlayerState } from '../types';
@@ -55,6 +55,7 @@ export class PhysicsSystem {
     const hasClimbGloves = state.equippedGear.includes('climbing_gloves');
     const hasSlowFall = state.equippedGear.includes('gravity_boots');
     const hasParachute = state.equippedGear.includes('parachute');
+    const hasPaddedBoots = state.equippedGear.includes('padded_boots');
     player.maxAirJumps = hasDoubleJump ? 1 : 0;
 
     let didJump = false;
@@ -203,6 +204,7 @@ export class PhysicsSystem {
             );
             if (hasParachute) dmg = Math.round(dmg * 0.25);
             else if (hasSlowFall) dmg = Math.round(dmg * 0.4);
+            else if (hasPaddedBoots) dmg = Math.round(dmg * 0.6);
             landedHard = Math.max(1, dmg);
           }
         }
@@ -211,8 +213,7 @@ export class PhysicsSystem {
       player.vy = 0;
     }
 
-    // 월드 경계 클램핑 및 끼임 방지
-    player.x = Math.max(TILE_SIZE + hw, Math.min((WORLD_WIDTH - 1) * TILE_SIZE - hw, player.x));
+    // 수직 경계 클램핑만 적용 (좌우 이동은 무제한!)
     player.y = Math.max(hh + 8, Math.min((WORLD_HEIGHT - 1) * TILE_SIZE - hh, player.y));
 
     const fallingDanger =

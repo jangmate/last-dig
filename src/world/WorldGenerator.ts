@@ -1,71 +1,299 @@
 import { createNoise2D } from 'simplex-noise';
-import { SURFACE_Y, WORLD_HEIGHT, WORLD_WIDTH, tileYToDepth } from '../config';
-import { getLayerByDepth } from '../data/layers';
-import { BlockId } from '../types';
+import { CHUNK_SIZE, SURFACE_Y, TARGET_DEPTH, WORLD_HEIGHT, tileYToDepth } from '../config';
+import { ITEM_DEFS } from '../data/items';
+import { BlockId, type ItemId } from '../types';
 import { SeededRandom } from '../utils/prng';
-import { generateCaves } from './CaveGenerator';
-import { generateOresAndLoot } from './OreGenerator';
-import { generateRuinsAndFacility } from './RuinGenerator';
-import { WorldState } from './WorldState';
+import { WorldState, tileKey, type WorldChunk } from './WorldState';
 
-// 전체 지하 월드 생성 오케스트레이터
+// 좌우 무제한 청크 기반 6~7구간 절차적 월드 생성기
+// - 상자 / 유물 / 유적 / 도박 제단 / 횃불 제거
+// - 모든 아이템은 땅속에 매장되어 어둠 속 작은 반짝임으로만 감지
+
+function hashChunkSeed(seed: number, cx: number, cy: number): number {
+  let h = (seed ^ Math.imul(cx, 374761393) ^ Math.imul(cy, 668265263)) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+const ZONE_LOOT: Record<string, ItemId[]> = {
+  easy: [
+    'bandage',
+    'medkit',
+    'padded_boots',
+    'climbing_gloves',
+    'utility_belt',
+    'iron_pickaxe',
+    'old_sneakers',
+    'pro_miner_hat',
+    'dynamite',
+    'energy_drink',
+  ],
+  mole_zone: [
+    'steel_pickaxe',
+    'spring_boots',
+    'parachute',
+    'explorer_headlamp',
+    'medkit',
+    'bandage',
+    'dynamite',
+    'padded_boots',
+    'utility_belt',
+    'energy_drink',
+  ],
+  canyon: [
+    'gold_pickaxe',
+    'double_jump_boots',
+    'gravity_boots',
+    'deep_helmet',
+    'large_dynamite',
+    'medkit',
+    'parachute',
+    'ancient_clock',
+  ],
+  hard_mine: [
+    'diamond_pickaxe',
+    'electric_drill',
+    'ancient_drill',
+    'deep_helmet',
+    'ancient_eye',
+    'large_dynamite',
+    'ancient_clock',
+    'overheat_core',
+    'golden_mole',
+  ],
+  lava: [
+    'thermal_suit',
+    'electric_drill',
+    'ancient_drill',
+    'ancient_eye',
+    'medkit',
+    'large_dynamite',
+    'ancient_clock',
+    'time_freeze',
+  ],
+  abyss_rush: [
+    'ancient_drill',
+    'medkit',
+    'large_dynamite',
+    'ancient_clock',
+    'time_freeze',
+    'golden_mole',
+  ],
+};
+
+function pickZoneItem(rng: SeededRandom, zoneKey: string): ItemId {
+  const pool = ZONE_LOOT[zoneKey] ?? ZONE_LOOT.easy;
+  return pool[rng.int(0, pool.length - 1)];
+}
 
 export function generateWorld(seed: number): WorldState {
   const world = new WorldState(seed);
-  const rng = new SeededRandom(seed);
-  const strataNoise = createNoise2D(() => rng.next());
+  const baseRng = new SeededRandom(seed);
+  const noiseBase = createNoise2D(() => baseRng.next());
+  const noiseTunnel = createNoise2D(() => baseRng.next());
+  const noiseOre = createNoise2D(() => baseRng.next());
 
-  // 1. 하늘 및 기본 지층 채우기
-  for (let ty = 0; ty < WORLD_HEIGHT; ty++) {
-    for (let tx = 0; tx < WORLD_WIDTH; tx++) {
-      // 하늘
-      if (ty < SURFACE_Y) {
-        world.setTile(tx, ty, BlockId.AIR, 0);
-        continue;
-      }
+  const placeHiddenItem = (tx: number, ty: number, itemId: ItemId) => {
+    const key = tileKey(tx, ty);
+    if (world.hiddenItems.has(key)) return;
+    const def = ITEM_DEFS[itemId];
+    world.hiddenItems.set(key, {
+      tx,
+      ty,
+      itemId,
+      rarity: def.rarity,
+      amount: 1,
+      revealed: false,
+      sourceBlock: 'buried',
+    });
+  };
 
-      // 좌우 경계 기반암 & 최하단 기반암
-      if (tx === 0 || tx === WORLD_WIDTH - 1 || ty >= WORLD_HEIGHT - 4) {
-        world.setTile(tx, ty, BlockId.BEDROCK, rng.int(0, 3));
-        continue;
-      }
+  world.chunkGenerator = (cx: number, cy: number): WorldChunk => {
+    const tiles = new Uint8Array(CHUNK_SIZE * CHUNK_SIZE);
+    const variants = new Uint8Array(CHUNK_SIZE * CHUNK_SIZE);
+    const rng = new SeededRandom(hashChunkSeed(seed, cx, cy));
 
+    for (let ly = 0; ly < CHUNK_SIZE; ly++) {
+      const ty = cy * CHUNK_SIZE + ly;
       const depth = tileYToDepth(ty);
-      if (depth === 0) {
-        world.setTile(tx, ty, BlockId.GRASS, rng.int(0, 3));
-        continue;
-      }
-      if (depth <= 5) {
-        world.setTile(tx, ty, rng.chance(0.14) ? BlockId.SAND : BlockId.DIRT, rng.int(0, 3));
-        continue;
-      }
 
-      const layer = getLayerByDepth(depth);
-      const n = strataNoise(tx * 0.12, ty * 0.12);
-      const block = n > 0.25 ? layer.altBlock : layer.baseBlock;
-      world.setTile(tx, ty, block, rng.int(0, 3));
+      for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+        const tx = cx * CHUNK_SIZE + lx;
+        const idx = ly * CHUNK_SIZE + lx;
+        variants[idx] = rng.int(0, 3);
+
+        // 하늘
+        if (ty < SURFACE_Y) {
+          tiles[idx] = BlockId.AIR;
+          continue;
+        }
+        // 지표면 잔디
+        if (ty === SURFACE_Y) {
+          tiles[idx] = BlockId.GRASS;
+          continue;
+        }
+        // 최하단 기반암 (1,010m 이하)
+        if (ty >= SURFACE_Y + TARGET_DEPTH + 10) {
+          tiles[idx] = BlockId.BEDROCK;
+          continue;
+        }
+
+        const nBase = noiseBase(tx * 0.08, ty * 0.08);
+        const nOre = noiseOre(tx * 0.14 + 31.7, ty * 0.14 - 19.3);
+
+        // === 구간 1: 인트로 수직굴 (0 ~ 40m) — 완전 단단한 흙, 동굴 없음 ===
+        if (depth < 40) {
+          tiles[idx] = depth > 22 && nBase > 0.35 ? BlockId.HARD_DIRT : BlockId.DIRT;
+          continue;
+        }
+
+        // === 구간 2: 완만 지층 (40 ~ 180m) — 낙하 텀 없음, 머리 비우고 파기 ===
+        if (depth < 180) {
+          if (depth < 110) {
+            tiles[idx] = nBase > 0.25 ? BlockId.HARD_DIRT : BlockId.DIRT;
+          } else {
+            tiles[idx] = nBase > 0.15 ? BlockId.STONE : BlockId.HARD_DIRT;
+          }
+          if (nOre > 0.68) tiles[idx] = BlockId.COAL;
+          else if (depth > 95 && nOre < -0.72) tiles[idx] = BlockId.IRON;
+          continue;
+        }
+
+        // === 구간 3A: 두더지 굴 (180 ~ 340m) — 비스듬한 터널로 중간 단차 생성 ===
+        if (depth < 340) {
+          // 사선 방향 밴드 노이즈로 두더지가 파놓은 굴 표현
+          const tBand = Math.abs(noiseTunnel(tx * 0.065 + ty * 0.045, ty * 0.095 - tx * 0.02));
+          if (tBand < 0.17) {
+            tiles[idx] = BlockId.AIR;
+            continue;
+          }
+          tiles[idx] = nBase > 0.22 ? BlockId.STONE : BlockId.HARD_DIRT;
+          if (nOre > 0.66) tiles[idx] = BlockId.IRON;
+          else if (nOre < -0.74) tiles[idx] = BlockId.GOLD;
+          continue;
+        }
+
+        // === 구간 3B: 지하 협곡 (340 ~ 520m) — 높은 수직 단차 + 박쥐 ===
+        if (depth < 520) {
+          const canyon = noiseTunnel(tx * 0.085, ty * 0.032);
+          const ledge = noiseBase(tx * 0.11, ty * 0.14);
+          if (Math.abs(canyon) < 0.2 && ledge < 0.38) {
+            tiles[idx] = BlockId.AIR;
+            continue;
+          }
+          tiles[idx] = nBase > 0.05 ? BlockId.GRANITE : BlockId.STONE;
+          if (nOre > 0.7) tiles[idx] = BlockId.GOLD;
+          else if (nOre < -0.76) tiles[idx] = BlockId.GAS_POCKET;
+          continue;
+        }
+
+        // === 구간 4: 심층 암반대 (520 ~ 720m) — 단단한 광석 밀집 (좋은 장비 필수!) ===
+        if (depth < 720) {
+          const smallPocket = noiseTunnel(tx * 0.11, ty * 0.11);
+          if (smallPocket > 0.74) {
+            tiles[idx] = BlockId.AIR;
+            continue;
+          }
+          if (nOre > 0.42) tiles[idx] = BlockId.DIAMOND;
+          else if (nOre < -0.38) tiles[idx] = BlockId.ANCIENT_METAL;
+          else if (nBase > 0.0) tiles[idx] = BlockId.GRANITE;
+          else tiles[idx] = BlockId.STONE;
+          continue;
+        }
+
+        // === 구간 5: 용암 지대 (720 ~ 880m) — 용암 웅덩이 + 박쥐 ===
+        if (depth < 880) {
+          const cav = noiseTunnel(tx * 0.075, ty * 0.085);
+          if (cav > 0.22) {
+            // 동굴 하단 띠에 용암 생성
+            const poolNoise = Math.sin(tx * 0.22 + ty * 0.18);
+            tiles[idx] = cav < 0.36 && poolNoise > 0.25 ? BlockId.LAVA : BlockId.AIR;
+            continue;
+          }
+          tiles[idx] = nOre > 0.55 ? BlockId.ANCIENT_METAL : BlockId.GRANITE;
+          if (nOre < -0.72) tiles[idx] = BlockId.GAS_POCKET;
+          continue;
+        }
+
+        // === 구간 6: 최심층 주파 구간 (880 ~ 1,009m) — 어두운 협로 + 심층 몬스터 ===
+        const rush = noiseTunnel(tx * 0.09, ty * 0.065);
+        if (Math.abs(rush) < 0.22) {
+          tiles[idx] = BlockId.AIR;
+        } else {
+          tiles[idx] = nBase > 0.15 ? BlockId.ANCIENT_METAL : BlockId.GRANITE;
+        }
+      }
+    }
+
+    // === 청크 내 매장 아이템 배치 (상자 없이 땅속에 매장 → 어둠 속 작은 반짝임!) ===
+    const midDepth = tileYToDepth(cy * CHUNK_SIZE + CHUNK_SIZE / 2);
+
+    // 구간 1: 스폰 바로 아래 (tx=0, depth=26m) 확정 광부 모자 매장
+    if (cx === 0 && cy === Math.floor((SURFACE_Y + 26) / CHUNK_SIZE)) {
+      const targetTy = SURFACE_Y + 26;
+      const ly = targetTy - cy * CHUNK_SIZE;
+      if (ly >= 0 && ly < CHUNK_SIZE) {
+        const lx = 0; // cx === 0 -> tx === 0
+        tiles[ly * CHUNK_SIZE + lx] = BlockId.DIRT;
+        placeHiddenItem(0, targetTy, 'old_miner_hat');
+      }
+    }
+
+    // 구간별 매장 아이템 수
+    let itemCount = 0;
+    let zoneKey = 'easy';
+    if (midDepth >= 38 && midDepth < 180) {
+      itemCount = 3; // 완만 지층: 좌우로 자연스럽게 유인하는 넉넉한 기본 아이템
+      zoneKey = 'easy';
+    } else if (midDepth >= 180 && midDepth < 340) {
+      itemCount = 2;
+      zoneKey = 'mole_zone';
+    } else if (midDepth >= 340 && midDepth < 520) {
+      itemCount = 2;
+      zoneKey = 'canyon';
+    } else if (midDepth >= 520 && midDepth < 720) {
+      itemCount = 3; // 심층 암반대: 돌파용 상위 장비 적극 배치
+      zoneKey = 'hard_mine';
+    } else if (midDepth >= 720 && midDepth < 880) {
+      itemCount = 2;
+      zoneKey = 'lava';
+    } else if (midDepth >= 880 && midDepth < TARGET_DEPTH) {
+      itemCount = 1;
+      zoneKey = 'abyss_rush';
+    }
+
+    for (let i = 0; i < itemCount; i++) {
+      const lx = rng.int(1, CHUNK_SIZE - 2);
+      const ly = rng.int(1, CHUNK_SIZE - 2);
+      const tx = cx * CHUNK_SIZE + lx;
+      const ty = cy * CHUNK_SIZE + ly;
+      if (ty <= SURFACE_Y + 20 || ty >= SURFACE_Y + TARGET_DEPTH) continue;
+      const b = tiles[ly * CHUNK_SIZE + lx] as BlockId;
+      if (b === BlockId.AIR || b === BlockId.BEDROCK || b === BlockId.LAVA) continue;
+      // 완만 지층 초반에서 중앙 바로 위(tx=0)보다 좌우에 자연스럽게 분포
+      if (zoneKey === 'easy' && cx === 0 && Math.abs(tx) < 2) continue;
+      const itemId = pickZoneItem(rng, zoneKey);
+      placeHiddenItem(tx, ty, itemId);
+    }
+
+    return { cx, cy, tiles, variants };
+  };
+
+  // 스폰 주변 청크 및 초기 태양광 컬럼 예열
+  for (let cx = -2; cx <= 2; cx++) {
+    for (let cy = 0; cy <= 3; cy++) {
+      world.ensureChunk(cx, cy);
     }
   }
-
-  // 2. 자연 동굴 및 수직 통로
-  generateCaves(world, rng);
-
-  // 3. 광맥, 보물상자, 숨겨진 아이템
-  generateOresAndLoot(world, rng);
-
-  // 4. 고대 유적(핵심 유물 3), 히든 코어 금고, 1,000m 최종 생존 시설
-  generateRuinsAndFacility(world, rng);
-
-  // 5. 지표면 직하 플레이어 스폰 안전 보장
-  const sp = world.getSpawnTile();
-  for (let dx = -2; dx <= 2; dx++) {
-    world.setTile(sp.tx + dx, SURFACE_Y, BlockId.GRASS, 0);
-    world.setTile(sp.tx + dx, SURFACE_Y + 1, BlockId.DIRT, 0);
-    world.setTile(sp.tx + dx, SURFACE_Y - 1, BlockId.AIR);
+  for (let tx = -16; tx <= 16; tx++) {
+    world.recomputeSkyColumn(tx);
   }
 
-  // 6. 태양광 컬럼 캐시 계산
-  world.recomputeAllSkyColumns();
+  // 시작 위치 직상 공간 확보 (지표면 위쪽이 비어 있음을 보장)
+  world.setTile(0, SURFACE_Y - 1, BlockId.AIR);
+  world.setTile(0, SURFACE_Y - 2, BlockId.AIR);
 
   return world;
 }
+
+export { WORLD_HEIGHT };

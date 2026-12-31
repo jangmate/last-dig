@@ -4,12 +4,13 @@ import { LAYER_DEFS } from '../data/layers';
 // 화면 우측 세로형 깊이 표시기 (0 ~ 1,000m 지층 색상 반영)
 
 const LAYER_COLORS: Record<string, number> = {
-  living: 0x62ba4a,
-  mine: 0x7b8391,
-  ruin: 0xd4a948,
-  deep_cave: 0x38bdf8,
+  intro: 0x62ba4a,
+  easy: 0x8d6e63,
+  mole_zone: 0x7b8391,
+  canyon: 0x38bdf8,
+  hard_mine: 0xc084fc,
   lava: 0xff5a26,
-  forgotten: 0x4fd1c5,
+  abyss_rush: 0xff1f44,
 };
 
 export class DepthMeter {

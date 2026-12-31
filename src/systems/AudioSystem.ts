@@ -3,12 +3,13 @@ import type { BlockSoundCategory, GameSettings, LayerId } from '../types';
 // Web Audio API 기반 절차적 레트로 효과음 & 지층별 환경음 엔진 (외부 오디오 파일 불필요)
 
 const LAYER_DRONE_FREQ: Record<LayerId, number> = {
-  living: 110,
-  mine: 82,
-  ruin: 146,
-  deep_cave: 65,
+  intro: 105,
+  easy: 88,
+  mole_zone: 74,
+  canyon: 66,
+  hard_mine: 60,
   lava: 55,
-  forgotten: 130,
+  abyss_rush: 48,
 };
 
 export class AudioSystem {
@@ -314,7 +315,7 @@ export class AudioSystem {
       const targetGain = 0.022 + dangerRatio * 0.018;
       this.droneOsc.frequency.setTargetAtTime(targetFreq, now, 0.45);
       this.droneFilter.frequency.setTargetAtTime(
-        layerId === 'forgotten' ? 420 : layerId === 'lava' ? 180 : 240,
+        layerId === 'abyss_rush' ? 320 : layerId === 'lava' ? 180 : 220,
         now,
         0.45
       );
@@ -325,25 +326,28 @@ export class AudioSystem {
     if (this.ambientTimer <= 0) {
       this.ambientTimer = 3.2 + Math.random() * 4.2;
       switch (layerId) {
-        case 'living':
+        case 'intro':
           this.noise(0.65, 0.018, 620); // 먼 바람 소리
           break;
-        case 'mine':
-          if (Math.random() < 0.55) this.playDrip();
-          else this.tone(110, 65, 0.22, 'sawtooth', 0.025); // 낡은 목재 삐걱임
-          break;
-        case 'ruin':
-          this.tone(587, 523, 0.55, 'sine', 0.03); // 고대 울림
-          break;
-        case 'deep_cave':
+        case 'easy':
           this.playDrip();
+          break;
+        case 'mole_zone':
+          if (Math.random() < 0.55) this.playDrip();
+          else this.tone(110, 65, 0.22, 'sawtooth', 0.025); // 흙 긁는 울림
+          break;
+        case 'canyon':
+          this.playDrip();
+          break;
+        case 'hard_mine':
+          this.tone(82, 54, 0.35, 'triangle', 0.03); // 깊은 암반 울림
           break;
         case 'lava':
           this.noise(0.14, 0.04, 240); // 용암 기포
           this.tone(95, 48, 0.16, 'triangle', 0.04);
           break;
-        case 'forgotten':
-          this.tone(660, 880, 0.18, 'sine', 0.028); // 고대 시설 펄스
+        case 'abyss_rush':
+          this.tone(120, 48, 0.38, 'sawtooth', 0.028); // 불길한 저음
           break;
       }
     }

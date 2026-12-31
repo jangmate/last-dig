@@ -247,7 +247,7 @@ export class CollectionScene extends Phaser.Scene {
         ['보유 골드', `${save.gold}G`],
         ['발견한 아이템', `${save.discoveredItems.length} / ${ALL_ITEM_IDS.length}`],
         ['발견한 유적', `${save.discoveredRuins.length}곳`],
-        ['해금한 엔딩', `${save.unlockedEndings.length} / 5`],
+        ['해금한 엔딩', `${save.unlockedEndings.length} / ${ENDING_ORDER.length}`],
       ];
       rows.forEach(([k, v], i) => {
         const y = 20 + i * 44;

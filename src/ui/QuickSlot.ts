@@ -2,7 +2,7 @@ import { PIXEL_FONT } from '../config';
 import { ITEM_DEFS } from '../data/items';
 import type { PlayerState } from '../types';
 
-// 하단 중앙 5칸 아이템 퀵슬롯 HUD
+// 하단 중앙 가변 아이템 퀵슬롯 HUD (기본 3칸 → 유틸리티 벨트 획득 시 5칸 확장)
 
 export class QuickSlotHUD {
   readonly container: Phaser.GameObjects.Container;
@@ -12,7 +12,7 @@ export class QuickSlotHUD {
   private counts: Phaser.GameObjects.Text[] = [];
   private hits: Phaser.GameObjects.Zone[] = [];
   private nameLabel: Phaser.GameObjects.Text;
-  private startX = 0;
+  private viewW = 960;
   private startY = 0;
   private readonly slotSize = 44;
   private readonly gap = 6;
@@ -66,19 +66,9 @@ export class QuickSlotHUD {
   }
 
   resize(viewW: number, viewH: number, mobilePadActive: boolean): void {
+    this.viewW = viewW;
     this.mobilePadActive = mobilePadActive;
-    const totalW = this.slotSize * 5 + this.gap * 4;
-    this.startX = Math.floor((viewW - totalW) / 2);
-    // 세로 모드에서는 반투명 조이스틱/액션 아크 & 유틸리티 바 위에 배치
     this.startY = viewW < 720 ? viewH - 352 : viewH - 54;
-
-    for (let i = 0; i < 5; i++) {
-      const sx = this.startX + i * (this.slotSize + this.gap);
-      this.keyLabels[i].setPosition(sx + 4, this.startY + 3);
-      this.counts[i].setPosition(sx + this.slotSize - 4, this.startY + this.slotSize - 4);
-      this.hits[i].setPosition(sx + this.slotSize / 2, this.startY + this.slotSize / 2);
-      this.icons[i].setPosition(sx + this.slotSize / 2, this.startY + this.slotSize / 2);
-    }
     this.nameLabel.setPosition(viewW / 2, this.startY - 12);
   }
 
@@ -86,10 +76,29 @@ export class QuickSlotHUD {
     const g = this.framesGfx;
     g.clear();
 
+    const activeCount = state.maxQuickSlots;
+    const totalW = this.slotSize * activeCount + this.gap * (activeCount - 1);
+    const startX = Math.floor((this.viewW - totalW) / 2);
+
     for (let i = 0; i < 5; i++) {
-      const sx = this.startX + i * (this.slotSize + this.gap);
+      const visible = i < activeCount;
+      this.keyLabels[i].setVisible(visible);
+      this.counts[i].setVisible(visible);
+      this.hits[i].setActive(visible).setVisible(visible);
+
+      if (!visible) {
+        this.icons[i].setVisible(false);
+        continue;
+      }
+
+      const sx = startX + i * (this.slotSize + this.gap);
+      this.keyLabels[i].setPosition(sx + 4, this.startY + 3);
+      this.counts[i].setPosition(sx + this.slotSize - 4, this.startY + this.slotSize - 4);
+      this.hits[i].setPosition(sx + this.slotSize / 2, this.startY + this.slotSize / 2);
+      this.icons[i].setPosition(sx + this.slotSize / 2, this.startY + this.slotSize / 2);
+
       const selected = state.selectedSlot === i;
-      g.fillStyle(selected ? 0x1e2b40 : 0x0c111a, 0.82);
+      g.fillStyle(selected ? 0x1e2b40 : 0x0c111a, 0.84);
       g.fillRect(sx, this.startY, this.slotSize, this.slotSize);
       g.lineStyle(selected ? 3 : 2, selected ? 0xffd66b : 0x3b4961);
       g.strokeRect(sx, this.startY, this.slotSize, this.slotSize);

@@ -12,7 +12,7 @@ export const TARGET_DEPTH = 1000; // 목표 깊이 1,000m (1블록 = 1m)
 export const WORLD_HEIGHT = SURFACE_Y + TARGET_DEPTH + 14; // 1026블록 (하단 시설 + 기반암)
 export const CHUNK_SIZE = 16; // 16×16 타일 청크
 
-export const DEFAULT_TIME_SECONDS = 600; // 10분
+export const DEFAULT_TIME_SECONDS = 360; // 6분 (더 촉박한 타임어택)
 
 export const PIXEL_FONT = "'Galmuri11', 'DungGeunMo', 'Malgun Gothic', monospace";
 
@@ -60,30 +60,30 @@ export const RARITY_RANK: Record<Rarity, number> = {
   relic: 6,
 };
 
-/** 시간 기준 미사일 컷신 마일스톤 */
+/** 시간 기준 미사일 컷신 마일스톤 (6분 기준) */
 export const CUTSCENE_MILESTONES: CutsceneMilestone[] = [
   {
     id: 'ascent',
-    triggerAtSeconds: 480, // 08:00
+    triggerAtSeconds: 300, // 05:00
     label: '긴급 속보 · 상승 단계',
     message: '미사일 접근이 확인되었습니다.',
-    durationMs: 5200,
+    durationMs: 4200,
     blocking: false,
   },
   {
     id: 'flight',
-    triggerAtSeconds: 360, // 06:00
+    triggerAtSeconds: 240, // 04:00
     label: '재난 방송 · 고고도 비행',
     message: '대피소 수용 인원이 초과되었습니다.',
-    durationMs: 5200,
+    durationMs: 4200,
     blocking: false,
   },
   {
     id: 'approach',
-    triggerAtSeconds: 240, // 04:00
+    triggerAtSeconds: 180, // 03:00
     label: '긴급 방송 · 도시 접근',
     message: '정부는 현재 상황을 통제하고 있습니다.',
-    durationMs: 5200,
+    durationMs: 4200,
     blocking: false,
   },
   {
@@ -91,7 +91,7 @@ export const CUTSCENE_MILESTONES: CutsceneMilestone[] = [
     triggerAtSeconds: 120, // 02:00
     label: '위험 경보 · 대기권 하강',
     message: '즉시 지하로 대피하십시오.',
-    durationMs: 5500,
+    durationMs: 4500,
     blocking: false,
   },
   {
@@ -99,7 +99,7 @@ export const CUTSCENE_MILESTONES: CutsceneMilestone[] = [
     triggerAtSeconds: 60, // 01:00
     label: '최종 경보 · 60초 전',
     message: '지하 대피 외의 생존 수단은 없습니다.',
-    durationMs: 4800,
+    durationMs: 4200,
     blocking: false,
   },
   {
@@ -107,7 +107,7 @@ export const CUTSCENE_MILESTONES: CutsceneMilestone[] = [
     triggerAtSeconds: 30, // 00:30
     label: '신호 두절 · 통신 장애',
     message: '................',
-    durationMs: 4200,
+    durationMs: 3800,
     blocking: false,
   },
   {

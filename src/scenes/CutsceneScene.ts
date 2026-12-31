@@ -4,7 +4,7 @@ import { drawFlightCutscene } from '../cutscenes/FlightCutscene';
 import { ImpactCutscene } from '../cutscenes/ImpactCutscene';
 import { AudioSystem } from '../systems/AudioSystem';
 import { saveSystem } from '../systems/SaveSystem';
-import type { CutsceneMilestoneId } from '../types';
+import type { CharacterId, CutsceneMilestoneId } from '../types';
 import { eventBus } from '../utils/eventBus';
 
 // 비차단 인게임 미사일 컷신 씬 (GameScene과 병렬 실행, 조작 유지)
@@ -143,7 +143,7 @@ export class CutsceneScene extends Phaser.Scene {
     }
   }
 
-  playImpact(onDone: () => void): void {
+  playImpact(onDone: () => void, withMonologue = false, characterId: CharacterId = 'young_man'): void {
     this.stopCurrent();
     this.activeId = 'impact';
     this.onImpactDone = onDone;
@@ -151,7 +151,9 @@ export class CutsceneScene extends Phaser.Scene {
     this.impactCutscene = new ImpactCutscene(
       this,
       saveSystem.getSettings().reduceFlash,
-      () => this.audio.playExplosion(true)
+      () => this.audio.playExplosion(true),
+      withMonologue,
+      characterId
     );
   }
 

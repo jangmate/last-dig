@@ -1,39 +1,33 @@
-import { TILE_SIZE, WORLD_HEIGHT, WORLD_WIDTH } from '../config';
+import { CHUNK_SIZE, TILE_SIZE, WORLD_HEIGHT } from '../config';
 import { BLOCK_DEFS, BLOCK_VARIANTS } from '../data/blocks';
 import { BlockId } from '../types';
-import type { WorldState } from './WorldState';
+import {
+  chunkKey,
+  tileKey,
+  worldToChunkCoord,
+  worldToLocalCoord,
+  type WorldState,
+} from './WorldState';
 
-// Phaser Tilemap 기반 지형 렌더링 및 균열/횃불 동기화 매니저
+// 동적 청크 기반 Phaser Tilemap 렌더러 (좌우 무제한 + 줌아웃 대응)
+
+interface MountedChunk {
+  cx: number;
+  cy: number;
+  map: Phaser.Tilemaps.Tilemap;
+  layer: Phaser.Tilemaps.TilemapLayer;
+}
 
 export class TerrainManager {
   private scene: Phaser.Scene;
   private world: WorldState;
-  private map: Phaser.Tilemaps.Tilemap;
-  private layer: Phaser.Tilemaps.TilemapLayer;
-  private crackSprites: Map<number, Phaser.GameObjects.Image> = new Map();
-  private torchSprites: Map<number, Phaser.GameObjects.Image> = new Map();
-  private propGraphics: Phaser.GameObjects.Graphics;
+  private mounted: Map<string, MountedChunk> = new Map();
+  private crackSprites: Map<string, Phaser.GameObjects.Image> = new Map();
+  private readonly maxCy = Math.ceil(WORLD_HEIGHT / CHUNK_SIZE) - 1;
 
   constructor(scene: Phaser.Scene, world: WorldState) {
     this.scene = scene;
     this.world = world;
-
-    this.map = scene.make.tilemap({
-      tileWidth: TILE_SIZE,
-      tileHeight: TILE_SIZE,
-      width: WORLD_WIDTH,
-      height: WORLD_HEIGHT,
-    });
-
-    const tileset = this.map.addTilesetImage('tileset_blocks', 'tileset_blocks', TILE_SIZE, TILE_SIZE, 0, 0)!;
-    this.layer = this.map.createBlankLayer('terrain', tileset, 0, 0)!;
-    this.layer.setDepth(5);
-
-    this.propGraphics = scene.add.graphics().setDepth(2);
-
-    this.syncAllTiles();
-    this.drawWorldProps();
-    this.syncAllTorches();
   }
 
   private toTilesetIndex(id: BlockId, variant: number): number {
@@ -41,124 +35,118 @@ export class TerrainManager {
     return BLOCK_DEFS[id].tileRow * BLOCK_VARIANTS + (variant & 3);
   }
 
-  private syncAllTiles(): void {
-    for (let ty = 0; ty < WORLD_HEIGHT; ty++) {
-      for (let tx = 0; tx < WORLD_WIDTH; tx++) {
-        const id = this.world.getTile(tx, ty);
-        const ti = this.toTilesetIndex(id, this.world.getVariant(tx, ty));
+  private mountChunk(cx: number, cy: number): void {
+    const key = chunkKey(cx, cy);
+    if (this.mounted.has(key)) return;
+    const data = this.world.ensureChunk(cx, cy);
+    if (!data) return;
+
+    const map = this.scene.make.tilemap({
+      tileWidth: TILE_SIZE,
+      tileHeight: TILE_SIZE,
+      width: CHUNK_SIZE,
+      height: CHUNK_SIZE,
+    });
+    const tileset = map.addTilesetImage('tileset_blocks', 'tileset_blocks', TILE_SIZE, TILE_SIZE, 0, 0)!;
+    const wx = cx * CHUNK_SIZE * TILE_SIZE;
+    const wy = cy * CHUNK_SIZE * TILE_SIZE;
+    const layer = map.createBlankLayer('terrain', tileset, wx, wy)!;
+    layer.setDepth(5);
+
+    for (let ly = 0; ly < CHUNK_SIZE; ly++) {
+      for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+        const idx = ly * CHUNK_SIZE + lx;
+        const id = data.tiles[idx] as BlockId;
+        const ti = this.toTilesetIndex(id, data.variants[idx]);
         if (ti >= 0) {
-          this.layer.putTileAt(ti, tx, ty);
+          layer.putTileAt(ti, lx, ly);
         }
       }
     }
+
+    this.mounted.set(key, { cx, cy, map, layer });
   }
 
-  private drawWorldProps(): void {
-    const g = this.propGraphics;
-    g.clear();
-    for (const p of this.world.propMarkers) {
-      const px = p.tx * TILE_SIZE;
-      const py = p.ty * TILE_SIZE;
-      if (p.kind === 'pillar') {
-        g.fillStyle(0x5c4f35);
-        g.fillRect(px + 8, py - TILE_SIZE * 4, 16, TILE_SIZE * 5);
-        g.fillStyle(0x87754e);
-        g.fillRect(px + 10, py - TILE_SIZE * 4, 6, TILE_SIZE * 5);
-      } else if (p.kind === 'beam') {
-        g.fillStyle(0x593a21);
-        g.fillRect(px + 10, py - TILE_SIZE * 3, 12, TILE_SIZE * 4);
-        g.fillRect(px, py - TILE_SIZE * 3, TILE_SIZE * 7, 10);
+  private unmountChunk(key: string): void {
+    const mc = this.mounted.get(key);
+    if (!mc) return;
+    mc.layer.destroy();
+    mc.map.destroy();
+    this.mounted.delete(key);
+  }
+
+  /** 카메라 월드 뷰 영역 주변의 청크만 마운트하고 멀어진 청크는 언마운트 */
+  updateVisibleChunks(viewX: number, viewY: number, viewW: number, viewH: number): void {
+    const chunkPx = CHUNK_SIZE * TILE_SIZE;
+    const pad = 1;
+    const minCx = Math.floor(viewX / chunkPx) - pad;
+    const maxCx = Math.floor((viewX + viewW) / chunkPx) + pad;
+    const minCy = Math.max(0, Math.floor(viewY / chunkPx) - pad);
+    const maxCy = Math.min(this.maxCy, Math.floor((viewY + viewH) / chunkPx) + pad);
+
+    for (let cy = minCy; cy <= maxCy; cy++) {
+      for (let cx = minCx; cx <= maxCx; cx++) {
+        this.mountChunk(cx, cy);
       }
     }
 
-    // 최종 시설 배경 우주선 문 실루엣
-    if (this.world.facilityRuin) {
-      const f = this.world.facilityRuin;
-      const fx = (f.x + 3) * TILE_SIZE;
-      const fy = (f.y + 1) * TILE_SIZE;
-      g.fillStyle(0x162d36);
-      g.fillRect(fx, fy, TILE_SIZE * 16, TILE_SIZE * 7);
-      // 대형 문양 아치
-      g.fillStyle(0x214a57);
-      g.fillRect(fx + TILE_SIZE * 5, fy + 16, TILE_SIZE * 6, TILE_SIZE * 6);
-      g.fillStyle(0x4fd1c5, 0.35);
-      g.fillRect(fx + TILE_SIZE * 5 + 8, fy + 24, TILE_SIZE * 6 - 16, TILE_SIZE * 5);
-    }
-  }
-
-  private syncAllTorches(): void {
-    for (const idx of this.world.placedTorches) {
-      const tx = idx % WORLD_WIDTH;
-      const ty = Math.floor(idx / WORLD_WIDTH);
-      this.addTorchSprite(tx, ty);
-    }
-  }
-
-  addTorchSprite(tx: number, ty: number): void {
-    const idx = this.world.toIndex(tx, ty);
-    if (this.torchSprites.has(idx)) return;
-    const img = this.scene.add
-      .image(tx * TILE_SIZE + TILE_SIZE / 2, ty * TILE_SIZE + TILE_SIZE / 2, 'torch_world')
-      .setDepth(6);
-    this.torchSprites.set(idx, img);
-  }
-
-  removeTorchSprite(tx: number, ty: number): void {
-    const idx = this.world.toIndex(tx, ty);
-    const s = this.torchSprites.get(idx);
-    if (s) {
-      s.destroy();
-      this.torchSprites.delete(idx);
+    // 뷰 밖으로 2청크 이상 멀어진 레이어 해제 (메모리 절약)
+    for (const [key, mc] of this.mounted) {
+      if (mc.cx < minCx - 2 || mc.cx > maxCx + 2 || mc.cy < minCy - 2 || mc.cy > maxCy + 2) {
+        this.unmountChunk(key);
+      }
     }
   }
 
   /** 단일 타일 변경 반영 */
   setTile(tx: number, ty: number, id: BlockId, variant = 0): void {
     this.world.setTile(tx, ty, id, variant);
-    const ti = this.toTilesetIndex(id, variant);
-    if (ti < 0) {
-      this.layer.removeTileAt(tx, ty);
-    } else {
-      this.layer.putTileAt(ti, tx, ty);
+    const cx = worldToChunkCoord(tx);
+    const cy = worldToChunkCoord(ty);
+    const mc = this.mounted.get(chunkKey(cx, cy));
+    if (mc) {
+      const lx = worldToLocalCoord(tx);
+      const ly = worldToLocalCoord(ty);
+      const ti = this.toTilesetIndex(id, variant);
+      if (ti < 0) mc.layer.removeTileAt(lx, ly);
+      else mc.layer.putTileAt(ti, lx, ly);
     }
     this.clearCrack(tx, ty);
   }
 
   /** 타일 균열 단계 갱신 (0..1 진행도) */
   setCrack(tx: number, ty: number, ratio: number): void {
-    const idx = this.world.toIndex(tx, ty);
+    const key = tileKey(tx, ty);
     if (ratio <= 0.05) {
       this.clearCrack(tx, ty);
       return;
     }
     const stage = Math.min(3, Math.floor(ratio * 4));
-    let sprite = this.crackSprites.get(idx);
+    let sprite = this.crackSprites.get(key);
     if (!sprite) {
       sprite = this.scene.add
         .image(tx * TILE_SIZE + TILE_SIZE / 2, ty * TILE_SIZE + TILE_SIZE / 2, `crack_${stage}`)
         .setDepth(8);
-      this.crackSprites.set(idx, sprite);
+      this.crackSprites.set(key, sprite);
     } else {
       sprite.setTexture(`crack_${stage}`);
     }
   }
 
   clearCrack(tx: number, ty: number): void {
-    const idx = this.world.toIndex(tx, ty);
-    const sprite = this.crackSprites.get(idx);
+    const key = tileKey(tx, ty);
+    const sprite = this.crackSprites.get(key);
     if (sprite) {
       sprite.destroy();
-      this.crackSprites.delete(idx);
+      this.crackSprites.delete(key);
     }
   }
 
   destroy(): void {
     for (const s of this.crackSprites.values()) s.destroy();
     this.crackSprites.clear();
-    for (const s of this.torchSprites.values()) s.destroy();
-    this.torchSprites.clear();
-    this.propGraphics.destroy();
-    this.layer.destroy();
-    this.map.destroy();
+    for (const key of [...this.mounted.keys()]) {
+      this.unmountChunk(key);
+    }
   }
 }

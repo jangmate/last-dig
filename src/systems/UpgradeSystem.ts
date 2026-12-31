@@ -2,7 +2,7 @@ import { getUpgradeCost, UPGRADE_DEFS } from '../data/upgrades';
 import type { UpgradeId } from '../types';
 import { saveSystem } from './SaveSystem';
 
-// 영구 강화 구매 및 보너스 계산 시스템
+// 아이템 업그레이드(메타 영구 강화) 비활성화 — SaveData 호환을 위해 중립 보너스만 반환
 
 export interface PermanentBonuses {
   miningSpeedMult: number;
@@ -16,16 +16,15 @@ export interface PermanentBonuses {
 }
 
 export function getPermanentBonuses(): PermanentBonuses {
-  const lv = (id: UpgradeId) => saveSystem.getUpgradeLevel(id);
   return {
-    miningSpeedMult: 1 + lv('mining_speed') * 0.1,
-    maxHpBonus: lv('max_hp') * 15,
-    moveSpeedMult: 1 + lv('move_speed') * 0.06,
-    visionBonus: lv('base_vision') * 0.8,
-    detectBonus: lv('detect_range') * 1,
-    resonanceCooldownReduction: lv('resonance_cd') * 1.8,
-    startDynamiteBonus: lv('start_dynamite'),
-    luckBonus: lv('rare_luck') * 0.08,
+    miningSpeedMult: 1,
+    maxHpBonus: 0,
+    moveSpeedMult: 1,
+    visionBonus: 0,
+    detectBonus: 0,
+    resonanceCooldownReduction: 0,
+    startDynamiteBonus: 0,
+    luckBonus: 0,
   };
 }
 

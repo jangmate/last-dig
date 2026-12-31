@@ -16,8 +16,8 @@ export const PICKAXE_DEFS: Record<string, PickaxeDef> = {
     id: 'iron_pickaxe',
     tier: 2,
     miningPower: 2,
-    miningSpeed: 1.2,
-    rangeBonus: 0,
+    miningSpeed: 1.3,
+    rangeBonus: 0.1,
     aoeRadius: 0,
     color: 0xcbd5e1,
     accentColor: 0x8a5b38,
@@ -25,8 +25,8 @@ export const PICKAXE_DEFS: Record<string, PickaxeDef> = {
   steel_pickaxe: {
     id: 'steel_pickaxe',
     tier: 3,
-    miningPower: 2,
-    miningSpeed: 1.4,
+    miningPower: 3,
+    miningSpeed: 1.65,
     rangeBonus: 0.25,
     aoeRadius: 0,
     color: 0x7dd3fc,
@@ -35,8 +35,8 @@ export const PICKAXE_DEFS: Record<string, PickaxeDef> = {
   gold_pickaxe: {
     id: 'gold_pickaxe',
     tier: 4,
-    miningPower: 3,
-    miningSpeed: 1.6,
+    miningPower: 4,
+    miningSpeed: 2.05,
     rangeBonus: 0.35,
     aoeRadius: 0,
     color: 0xffd66b,
@@ -45,8 +45,8 @@ export const PICKAXE_DEFS: Record<string, PickaxeDef> = {
   diamond_pickaxe: {
     id: 'diamond_pickaxe',
     tier: 5,
-    miningPower: 4,
-    miningSpeed: 2.0,
+    miningPower: 5,
+    miningSpeed: 2.6,
     rangeBonus: 0.5,
     aoeRadius: 0,
     color: 0x38e4ff,
@@ -55,8 +55,8 @@ export const PICKAXE_DEFS: Record<string, PickaxeDef> = {
   electric_drill: {
     id: 'electric_drill',
     tier: 6,
-    miningPower: 5,
-    miningSpeed: 2.65,
+    miningPower: 6,
+    miningSpeed: 3.3,
     rangeBonus: 0.5,
     aoeRadius: 0,
     color: 0xff8c32,
@@ -66,8 +66,8 @@ export const PICKAXE_DEFS: Record<string, PickaxeDef> = {
   ancient_drill: {
     id: 'ancient_drill',
     tier: 7,
-    miningPower: 6,
-    miningSpeed: 3.1,
+    miningPower: 8,
+    miningSpeed: 4.0,
     rangeBonus: 0.8,
     aoeRadius: 1, // 3×3 범위 채굴
     color: 0x4fd1c5,
@@ -203,6 +203,7 @@ export const HELMET_ORDER: ItemId[] = [
 
 // 이동/탐험/특수 패시브 보너스
 export const GEAR_BONUS_DEFS: Partial<Record<ItemId, GearBonusDef>> = {
+  padded_boots: { id: 'padded_boots', fallDamageReduction: 0.4 },
   old_sneakers: { id: 'old_sneakers', speedBonus: 0.18 },
   spring_boots: { id: 'spring_boots', jumpBonus: 0.22 },
   double_jump_boots: { id: 'double_jump_boots', doubleJump: true },

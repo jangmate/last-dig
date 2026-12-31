@@ -134,7 +134,7 @@ export class TitleScene extends Phaser.Scene {
         })
         .setOrigin(0.5),
       this.add
-        .text(vw / 2, logoY + 100, '지상에 남은 시간 10분', {
+        .text(vw / 2, logoY + 100, '지상에 남은 시간 6분', {
           fontFamily: PIXEL_FONT,
           fontSize: '12px',
           color: '#ffccd5',
@@ -142,7 +142,7 @@ export class TitleScene extends Phaser.Scene {
         .setOrigin(0.5)
     );
 
-    // 메뉴 버튼들
+    // 메뉴 버튼들 (영구 장비 강화 제거 — 매 판 순수 탐험·생존)
     const menuItems: { label: string; color: string; action: () => void }[] = [
       {
         label: isPortrait ? '▶ 게임 시작' : '게임 시작',
@@ -151,15 +151,6 @@ export class TitleScene extends Phaser.Scene {
           this.audio.unlock();
           this.audio.playUiClick();
           this.scene.start('IntroScene');
-        },
-      },
-      {
-        label: '장비 강화',
-        color: '#4ade80',
-        action: () => {
-          this.audio.unlock();
-          this.audio.playUiClick();
-          this.scene.start('UpgradeScene');
         },
       },
       {
@@ -186,10 +177,10 @@ export class TitleScene extends Phaser.Scene {
     const btnW = isPortrait ? Math.min(340, vw - 64) : 188;
     const availH = vh - (groundY + 38) - 56;
     const btnH = isPortrait
-      ? Math.min(48, Math.max(38, Math.floor((availH - 4 * 12) / 5)))
-      : 38;
-    const btnGap = isPortrait ? (vh < 820 ? 8 : 12) : 10;
-    const startY = isPortrait ? groundY + 38 : 192;
+      ? Math.min(50, Math.max(40, Math.floor((availH - 3 * 14) / 4)))
+      : 42;
+    const btnGap = isPortrait ? (vh < 820 ? 10 : 14) : 12;
+    const startY = isPortrait ? groundY + 46 : 204;
 
     menuItems.forEach((item, i) => {
       const bx = isPortrait ? Math.round((vw - btnW) / 2) : vw - 230;
@@ -238,10 +229,10 @@ export class TitleScene extends Phaser.Scene {
       .text(
         isPortrait ? vw / 2 : 22,
         vh - 22,
-        `최고 깊이 ${save.bestDepth}m · 보유 골드 ${save.gold}G · 엔딩 ${save.unlockedEndings.length}/5`,
+        `최고 도달 깊이 ${save.bestDepth}m · 엔딩 ${save.unlockedEndings.length}/3`,
         {
           fontFamily: PIXEL_FONT,
-          fontSize: isPortrait ? '11px' : '11px',
+          fontSize: '11px',
           color: '#cbd5e1',
           backgroundColor: 'rgba(8,12,18,0.72)',
           padding: { x: 8, y: 4 },
@@ -276,18 +267,17 @@ export class TitleScene extends Phaser.Scene {
     g.strokeRect(-modalW / 2, -modalH / 2, modalW, modalH);
 
     const lines = [
-      'A / D 또는 ← / →  :  좌우 이동 (벽에서 슬라이드)',
+      'A / D 또는 ← / →  :  좌우 이동 (무제한 · 벽 슬라이드)',
       'Space              :  점프 / 벽 점프 / 이단 점프',
-      '마우스 왼쪽 (홀드) :  조준 방향 연속 채굴',
+      '마우스 왼쪽 (홀드) :  방향 보정 자동 채굴 / 몬스터 공격',
       '마우스 오른쪽      :  선택된 퀵슬롯 아이템 사용',
-      '1 ~ 5 / 휠         :  퀵슬롯 전환',
-      'Q                  :  지하 공명 탐지 (어둠 속 윤곽)',
+      '1 ~ 5 / 휠         :  퀵슬롯 전환 (기본 3칸, 벨트 5칸)',
       'F                  :  조명 장비 ON/OFF',
-      'E                  :  상호작용 (유물 제단 / 생존 장치)',
-      'I 또는 TAB         :  인벤토리 및 유물 기록',
+      'I 또는 TAB         :  인벤토리 및 구간 가이드',
       'ESC                :  일시정지 / 창 닫기',
       'M / Enter          :  음소거 토글 / 컷신 건너뛰기',
-      '모바일 터치        :  좌측 조이스틱 · 우측 원형 채굴/점프/공명',
+      '※ 어둠 속 작은 반짝임 가까이 가면 희귀도가 드러납니다',
+      '모바일 터치        :  좌측 조이스틱 · 우측 채굴/점프/사용',
     ];
 
     const panelChildren: Phaser.GameObjects.GameObject[] = [

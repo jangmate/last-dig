@@ -1,10 +1,8 @@
 import { PIXEL_FONT } from '../config';
-import { CORE_RELIC_IDS } from '../data/relics';
+import { CHARACTER_DEFS } from '../graphics/CharacterSprites';
 import { saveSystem } from '../systems/SaveSystem';
 import type { PlayerState } from '../types';
-import { eventBus } from '../utils/eventBus';
 import { DepthMeter } from '../ui/DepthMeter';
-import { GambleModalUI, type GambleOptionId } from '../ui/GambleModal';
 import { HealthBar } from '../ui/HealthBar';
 import { InventoryUI } from '../ui/Inventory';
 import { MissileHUD } from '../ui/MissileHUD';
@@ -12,8 +10,11 @@ import { shouldShowMobilePad } from '../ui/MobileGamepad';
 import { NotificationUI } from '../ui/Notification';
 import { PauseMenuUI } from '../ui/PauseMenu';
 import { QuickSlotHUD } from '../ui/QuickSlot';
+import { eventBus } from '../utils/eventBus';
 
-// 조명/카메라 흔들림에 영향받지 않는 독립 UI 오버레이 씬
+// 조명/카메라 줌에 영향받지 않는 독립 UI 오버레이 씬
+// - 유물 아이콘 / 공명 Q 박스 / 도박 모달 제거
+// - 초반 수직굴 줌아웃 시 LAST DIG 로고 시네마틱 오버레이 포함
 
 export interface UISnapshot {
   player: PlayerState;
@@ -33,22 +34,19 @@ export class UIScene extends Phaser.Scene {
   private notifications!: NotificationUI;
   private inventoryUI!: InventoryUI;
   private pauseMenu!: PauseMenuUI;
-  private gambleModal!: GambleModalUI;
 
-  private relicBox!: Phaser.GameObjects.Graphics;
-  private relicTitle!: Phaser.GameObjects.Text;
+  private zoneBox!: Phaser.GameObjects.Graphics;
   private layerText!: Phaser.GameObjects.Text;
-  private relicIcons: Map<string, Phaser.GameObjects.Image> = new Map();
-  private resonanceGroup!: Phaser.GameObjects.Container;
-  private resonanceBox!: Phaser.GameObjects.Graphics;
-  private resonanceKeyText!: Phaser.GameObjects.Text;
-  private resonanceCdText!: Phaser.GameObjects.Text;
-  private resonanceLabel!: Phaser.GameObjects.Text;
+  private charText!: Phaser.GameObjects.Text;
   private buffText!: Phaser.GameObjects.Text;
   private comboGfx!: Phaser.GameObjects.Graphics;
   private comboText!: Phaser.GameObjects.Text;
   private vignetteGfx!: Phaser.GameObjects.Graphics;
-  private memoryContainer: Phaser.GameObjects.Container | null = null;
+
+  private introLogoContainer!: Phaser.GameObjects.Container;
+  private introLogoTitle!: Phaser.GameObjects.Text;
+  private introLogoSub!: Phaser.GameObjects.Text;
+
   private unsubs: (() => void)[] = [];
   private resizeHandler: (() => void) | null = null;
 
@@ -59,8 +57,6 @@ export class UIScene extends Phaser.Scene {
     onTitle?: () => void;
     onSettingsChanged?: () => void;
     onCloseInventory?: () => void;
-    onGambleBet?: (option: GambleOptionId) => void;
-    onGambleClose?: () => void;
   } = {};
 
   constructor() {
@@ -80,62 +76,48 @@ export class UIScene extends Phaser.Scene {
     this.quickSlots = new QuickSlotHUD(this, (idx) => this.callbacks.onSelectSlot?.(idx));
     this.notifications = new NotificationUI(this);
 
-    // 우측 상단 핵심 유물 3개 실루엣 & 지층 이름
-    this.relicBox = this.add.graphics();
+    // 우측 상단 현재 지층 & 선택 생존자 배지
+    this.zoneBox = this.add.graphics();
     this.layerText = this.add
-      .text(0, 0, '생활 지층', {
+      .text(0, 0, '지표 수직굴', {
         fontFamily: PIXEL_FONT,
-        fontSize: '12px',
+        fontSize: '13px',
         color: '#ffd66b',
       })
       .setOrigin(1, 0.5);
-
-    this.relicIcons.clear();
-    CORE_RELIC_IDS.forEach((rid) => {
-      const icon = this.add
-        .image(0, 0, `item_${rid}`)
-        .setScale(1.0)
-        .setAlpha(0.22)
-        .setTint(0x475569);
-      this.relicIcons.set(rid, icon);
-    });
-    this.relicTitle = this.add
-      .text(0, 0, '핵심 유물', {
+    this.charText = this.add
+      .text(0, 0, '', {
         fontFamily: PIXEL_FONT,
         fontSize: '10px',
         color: '#94a3b8',
       })
       .setOrigin(1, 0.5);
 
-    // 하단 좌측: 공명(Q) 아이콘 & 쿨다운 (데스크톱 전용 — 모바일 패드 활성 시 숨김)
-    this.resonanceBox = this.add.graphics();
-    this.resonanceKeyText = this.add
-      .text(38, 0, 'Q', {
+    // 줌아웃 오프닝 LAST DIG 로고 오버레이 (비차단)
+    this.introLogoTitle = this.add
+      .text(0, -18, 'LAST DIG', {
         fontFamily: PIXEL_FONT,
-        fontSize: '12px',
-        color: '#cffafe',
+        fontSize: '48px',
+        color: '#ffd66b',
+        stroke: '#240f08',
+        strokeThickness: 7,
       })
       .setOrigin(0.5);
-    this.resonanceCdText = this.add
-      .text(38, 0, '준비', {
+    this.introLogoSub = this.add
+      .text(0, 26, '최후의 굴착 · 지상에 남은 시간 6분', {
         fontFamily: PIXEL_FONT,
-        fontSize: '9px',
-        color: '#38bdf8',
+        fontSize: '14px',
+        color: '#ff8c32',
+        stroke: '#0b080a',
+        strokeThickness: 4,
       })
       .setOrigin(0.5);
-    this.resonanceLabel = this.add.text(68, 0, '지하 공명\n[Q]', {
-      fontFamily: PIXEL_FONT,
-      fontSize: '10px',
-      color: '#cbd5e1',
-    });
-    this.resonanceGroup = this.add.container(0, 0, [
-      this.resonanceBox,
-      this.resonanceKeyText,
-      this.resonanceCdText,
-      this.resonanceLabel,
-    ]);
+    this.introLogoContainer = this.add
+      .container(0, 0, [this.introLogoTitle, this.introLogoSub])
+      .setAlpha(0)
+      .setDepth(80);
 
-    // 좌측 상단 아래: 연속 굴착 COMBO / DIG FEVER 배지
+    // 좌측 상단 아래: 연속 굴착 COMBO / DIG FEVER 배지 (과열 코어 보유 시)
     this.comboGfx = this.add.graphics();
     this.comboText = this.add
       .text(18, 97, '', {
@@ -162,35 +144,14 @@ export class UIScene extends Phaser.Scene {
       onTitle: () => this.callbacks.onTitle?.(),
       onSettingsChanged: () => this.callbacks.onSettingsChanged?.(),
     });
-    this.gambleModal = new GambleModalUI(
-      this,
-      (option) => this.callbacks.onGambleBet?.(option),
-      () => this.callbacks.onGambleClose?.()
-    );
 
     this.refreshLayout();
     this.resizeHandler = () => this.refreshLayout();
     this.scale.on('resize', this.resizeHandler);
 
-    // 이벤트 구독
     this.unsubs.push(
       eventBus.on('toast:show', (msg) => {
         this.notifications.push(msg);
-      })
-    );
-    this.unsubs.push(
-      eventBus.on('relic:collected', (data) => {
-        this.showMemoryCard(data.memoryTitle, data.memoryLines, data.name);
-      })
-    );
-    this.unsubs.push(
-      eventBus.on('ruin:discovered', ({ name, subtitle }) => {
-        this.notifications.push({
-          text: `유적 발견 · ${name}`,
-          subText: subtitle,
-          color: '#ffd66b',
-          duration: 4.2,
-        });
       })
     );
     this.unsubs.push(
@@ -198,7 +159,29 @@ export class UIScene extends Phaser.Scene {
         this.notifications.push({
           text: `지하 ${depth}m · ${name}`,
           color: '#38bdf8',
-          duration: 3.0,
+          duration: 2.8,
+        });
+      })
+    );
+    this.unsubs.push(
+      eventBus.on('introLogo:show', () => {
+        this.tweens.killTweensOf(this.introLogoContainer);
+        this.tweens.add({
+          targets: this.introLogoContainer,
+          alpha: 1,
+          duration: 1400,
+          ease: 'Sine.easeOut',
+        });
+      })
+    );
+    this.unsubs.push(
+      eventBus.on('introLogo:hide', () => {
+        this.tweens.killTweensOf(this.introLogoContainer);
+        this.tweens.add({
+          targets: this.introLogoContainer,
+          alpha: 0,
+          duration: 1200,
+          ease: 'Sine.easeIn',
         });
       })
     );
@@ -211,8 +194,6 @@ export class UIScene extends Phaser.Scene {
       this.unsubs.forEach((u) => u());
       this.unsubs = [];
       this.notifications.destroy();
-      this.memoryContainer?.destroy();
-      this.memoryContainer = null;
     });
   }
 
@@ -229,75 +210,25 @@ export class UIScene extends Phaser.Scene {
     this.quickSlots.resize(vw, vh, mobilePadActive);
     this.inventoryUI.layout(vw, vh);
     this.pauseMenu.layout(vw, vh);
-    this.gambleModal.layout(vw, vh);
 
-    // 우측 상단 핵심 유물 박스
-    const rx = vw - 210;
+    // 우측 상단 지층 박스
+    const rx = vw - 186;
     const ry = isPortrait ? 72 : 10;
-    this.relicBox.clear();
-    this.relicBox.fillStyle(0x0c111a, 0.84);
-    this.relicBox.fillRect(rx, ry, 200, 62);
-    this.relicBox.lineStyle(2, 0x3b4961);
-    this.relicBox.strokeRect(rx, ry, 200, 62);
+    this.zoneBox.clear();
+    this.zoneBox.fillStyle(0x0c111a, 0.84);
+    this.zoneBox.fillRect(rx, ry, 176, 52);
+    this.zoneBox.lineStyle(2, 0x3b4961);
+    this.zoneBox.strokeRect(rx, ry, 176, 52);
+    this.layerText.setPosition(vw - 20, ry + 18);
+    this.charText.setPosition(vw - 20, ry + 36);
 
-    this.layerText.setPosition(vw - 20, ry + 14);
-    CORE_RELIC_IDS.forEach((rid, i) => {
-      this.relicIcons.get(rid)?.setPosition(vw - 178 + i * 38, ry + 39);
-    });
-    this.relicTitle.setPosition(vw - 20, ry + 39);
-
-    // 데스크톱 공명(Q) 위젯 위치 & 모바일 패드 중복 숨김
-    this.resonanceGroup.setVisible(!mobilePadActive);
-    this.resonanceKeyText.setPosition(38, vh - 44);
-    this.resonanceCdText.setPosition(38, vh - 22);
-    this.resonanceLabel.setPosition(68, vh - 40);
+    // 오프닝 줌아웃 로고 위치/크기
+    this.introLogoContainer.setPosition(vw / 2, isPortrait ? vh * 0.28 : vh * 0.26);
+    this.introLogoTitle.setFontSize(isPortrait ? 40 : 52);
+    this.introLogoSub.setFontSize(isPortrait ? 12 : 14);
 
     // 활성 버프 위치
     this.buffText.setPosition(vw - (isPortrait ? 14 : 24), isPortrait ? vh - 360 : vh - 24);
-  }
-
-  private showMemoryCard(title: string, lines: string[], relicName: string): void {
-    this.memoryContainer?.destroy();
-    const vw = this.scale.width;
-    const vh = this.scale.height;
-    const w = Math.min(440, vw - 28);
-    const h = 112;
-    const x = (vw - w) / 2;
-    const y = Math.floor(vh * 0.42 - h / 2);
-
-    const g = this.add.graphics();
-    g.fillStyle(0x0b0f18, 0.94);
-    g.fillRect(x, y, w, h);
-    g.lineStyle(2, 0xffd66b);
-    g.strokeRect(x, y, w, h);
-
-    const t1 = this.add
-      .text(vw / 2, y + 20, `${relicName} 획득! · ${title}`, {
-        fontFamily: PIXEL_FONT,
-        fontSize: '12px',
-        color: '#ffd66b',
-      })
-      .setOrigin(0.5);
-    const t2 = this.add
-      .text(vw / 2, y + 54, lines[0] ?? '', {
-        fontFamily: PIXEL_FONT,
-        fontSize: '11px',
-        color: '#f1f5f9',
-      })
-      .setOrigin(0.5);
-    const t3 = this.add
-      .text(vw / 2, y + 76, lines[1] ?? '', {
-        fontFamily: PIXEL_FONT,
-        fontSize: '11px',
-        color: '#cbd5e1',
-      })
-      .setOrigin(0.5);
-
-    this.memoryContainer = this.add.container(0, 0, [g, t1, t2, t3]).setDepth(100);
-    this.time.delayedCall(4800, () => {
-      this.memoryContainer?.destroy();
-      this.memoryContainer = null;
-    });
   }
 
   setInventoryOpen(open: boolean, state: PlayerState): void {
@@ -308,24 +239,11 @@ export class UIScene extends Phaser.Scene {
     this.pauseMenu.setOpen(open);
   }
 
-  openGambleModal(state: PlayerState, remainingSec: number): void {
-    this.gambleModal.open(state, remainingSec);
-  }
-
-  closeGambleModal(): void {
-    this.gambleModal.close();
-  }
-
-  selectGambleIndex(idx: number): boolean {
-    return this.gambleModal.selectIndex(idx);
-  }
-
   sync(dt: number, snap: UISnapshot): void {
     const { player, remaining, progress, frozen, layerName, nowSec } = snap;
     const vw = this.scale.width;
     const vh = this.scale.height;
     const isPortrait = vw < 720;
-    const mobilePadActive = shouldShowMobilePad(saveSystem.getSettings().touchControls);
 
     this.healthBar.update(player);
     this.missileHUD.update(remaining, progress, frozen, nowSec);
@@ -333,39 +251,10 @@ export class UIScene extends Phaser.Scene {
     this.quickSlots.update(player);
     this.notifications.update(dt);
 
+    const charDef = CHARACTER_DEFS[player.characterId];
     this.layerText.setText(layerName);
+    this.charText.setText(`${charDef.name} (${charDef.role})`).setColor(charDef.accentColor);
 
-    for (const rid of CORE_RELIC_IDS) {
-      const icon = this.relicIcons.get(rid);
-      if (!icon) continue;
-      if (player.relics.includes(rid)) {
-        icon.setAlpha(1).clearTint();
-      } else {
-        icon.setAlpha(0.22).setTint(0x475569);
-      }
-    }
-
-    // 공명 쿨다운 박스 (데스크톱 전용)
-    this.resonanceGroup.setVisible(!mobilePadActive);
-    if (!mobilePadActive) {
-      const g = this.resonanceBox;
-      g.clear();
-      const ready = player.resonanceCooldown <= 0;
-      g.fillStyle(ready ? 0x103044 : 0x0c111a, 0.92);
-      g.fillRect(16, vh - 56, 44, 44);
-      g.lineStyle(2, ready ? 0x38bdf8 : 0x3b4961);
-      g.strokeRect(16, vh - 56, 44, 44);
-      if (!ready) {
-        const ratio = player.resonanceCooldown / Math.max(1, player.resonanceCooldownMax);
-        g.fillStyle(0x38bdf8, 0.35);
-        g.fillRect(18, vh - 54 + (1 - ratio) * 40, 40, ratio * 40);
-        this.resonanceCdText.setText(`${Math.ceil(player.resonanceCooldown)}s`).setColor('#94a3b8');
-      } else {
-        this.resonanceCdText.setText('준비').setColor('#38bdf8');
-      }
-    }
-
-    // 활성 버프 표시
     if (player.buffs.length > 0) {
       this.buffText.setText(
         player.buffs.map((b) => `${b.label} ${Math.ceil(b.remaining)}s`).join('\n')
@@ -374,7 +263,6 @@ export class UIScene extends Phaser.Scene {
       this.buffText.setText('');
     }
 
-    // 연속 굴착 COMBO / DIG FEVER 배지 (과열 코어 보유 시에만 표시)
     const hasOverheatCore = player.equippedGear.includes('overheat_core');
     this.comboGfx.clear();
     if (hasOverheatCore && player.comboCount >= 2 && player.comboTimer > 0) {
@@ -400,7 +288,6 @@ export class UIScene extends Phaser.Scene {
       this.comboText.setVisible(false);
     }
 
-    // 마지막 60초 / 10초 붉은 비네팅
     this.vignetteGfx.clear();
     if (hasOverheatCore && player.feverActive && remaining > 60) {
       const fp = 0.14 + 0.08 * Math.sin(nowSec * 10);

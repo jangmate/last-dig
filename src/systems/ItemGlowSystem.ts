@@ -1,8 +1,9 @@
 import { RARITY_HEX, RARITY_RANK, TILE_SIZE } from '../config';
 import type { WorldState } from '../world/WorldState';
 
-// 어둠 속 숨겨진 아이템의 희귀도별 빛 누출 및 맥동 감지 시스템
-// 벽 너머의 지형을 밝히지 않고, 벽 틈에서 새어 나오는 미세한 색빛만 제한적으로 표시
+// 완전 암전 속 매장 아이템의 "아주 작은 반짝임" 감지 시스템
+// - 멀리서는 아주 미세한 별빛 점(1.5~2.5px)만 깜빡이고
+// - 가까워질 때만 희귀도 색상이 은은하고 희미하게 드러남
 
 export class ItemGlowSystem {
   private world: WorldState;
@@ -11,7 +12,6 @@ export class ItemGlowSystem {
 
   constructor(scene: Phaser.Scene, world: WorldState) {
     this.world = world;
-    // 조명 레이어(depth 50) 위에 ADD 블렌드로 렌더링
     this.gfx = scene.add.graphics().setDepth(55).setBlendMode(Phaser.BlendModes.ADD);
   }
 
@@ -22,48 +22,45 @@ export class ItemGlowSystem {
 
     const ptx = playerX / TILE_SIZE;
     const pty = playerY / TILE_SIZE;
-    const maxDist = Math.max(1, detectRadius);
+    const maxDist = Math.max(4, detectRadius);
 
     for (const spot of this.world.hiddenItems.values()) {
       const dist = Math.hypot(spot.tx + 0.5 - ptx, spot.ty + 0.5 - pty);
       if (dist > maxDist) continue;
 
-      const closeness = 1 - dist / maxDist; // 0(멀리) ~ 1(바로 앞)
-      const rank = RARITY_RANK[spot.rarity];
-      const color = RARITY_HEX[spot.rarity];
-
-      // 희귀도가 높을수록 더 또렷한 맥동 리듬
-      const pulseSpeed = 1.6 + rank * 0.45;
-      const pulse = 0.55 + 0.45 * Math.sin(this.time * pulseSpeed + spot.tx * 0.7 + spot.ty * 1.1);
-      const alpha = Math.min(0.95, (0.14 + closeness * 0.58) * pulse * (0.65 + rank * 0.1));
-
       const wx = spot.tx * TILE_SIZE + TILE_SIZE / 2;
       const wy = spot.ty * TILE_SIZE + TILE_SIZE / 2;
+      const rank = RARITY_RANK[spot.rarity];
+      const phase = spot.tx * 1.37 + spot.ty * 2.13;
 
-      // 벽 틈 사이로 번지는 제한된 색빛
-      const rOuter = 12 + closeness * 16 + rank * 2.5;
-      g.fillStyle(color, alpha * 0.35);
-      g.fillCircle(wx, wy, rOuter);
+      // 날카롭게 반짝였다 사라지는 작은 트윙클
+      const wave = Math.sin(this.time * (2.1 + rank * 0.35) + phase);
+      const twinkle = Math.max(0, wave * wave * wave);
 
-      g.fillStyle(color, alpha * 0.65);
-      g.fillCircle(wx, wy, rOuter * 0.45);
-
-      // 균열 틈새 선 (정확한 아이콘 대신 빛의 방향만 암시)
-      if (rank >= 2) {
-        g.fillStyle(color, alpha * 0.9);
-        const len = 4 + Math.sin(this.time * 4 + spot.tx) * 2 + rank;
-        g.fillRect(wx - len, wy - 1, len * 2, 2);
-        g.fillRect(wx - 1, wy - len * 0.7, 2, len * 1.4);
-      }
-
-      // 전설/신화/유물 등급 특수 입자 효과
-      if (rank >= 4) {
-        const orbitR = 9 + Math.sin(this.time * 2.5 + spot.ty) * 3;
-        for (let k = 0; k < (rank === 6 ? 4 : 2); k++) {
-          const a = this.time * (1.8 + k * 0.25) + k * ((Math.PI * 2) / (rank === 6 ? 4 : 2));
-          g.fillStyle(rank === 6 ? 0xfff8c4 : color, alpha * 0.95);
-          g.fillRect(wx + Math.cos(a) * orbitR - 1.5, wy + Math.sin(a) * orbitR - 1.5, 3, 3);
+      if (dist >= 2.8) {
+        // 멀리 있을 때: 아주 작은 흰색/은은한 반짝임 점만 보임
+        const alpha = (0.18 + (1 - dist / maxDist) * 0.35) * (0.35 + twinkle * 0.65);
+        g.fillStyle(0xfffbe6, alpha);
+        g.fillRect(wx - 1, wy - 1, 2, 2);
+        if (twinkle > 0.55) {
+          g.fillStyle(0xffffff, alpha * 0.8);
+          g.fillRect(wx - 3, wy, 6, 1);
+          g.fillRect(wx, wy - 3, 1, 6);
         }
+      } else {
+        // 가까이 다가갔을 때: 희귀도 색상이 희미하게 표시됨
+        const close = 1 - dist / 2.8;
+        const color = RARITY_HEX[spot.rarity];
+        const alpha = Math.min(0.72, (0.28 + close * 0.4) * (0.65 + twinkle * 0.35));
+
+        g.fillStyle(color, alpha * 0.32);
+        g.fillCircle(wx, wy, 6 + close * 5 + rank * 0.8);
+
+        g.fillStyle(color, alpha);
+        g.fillRect(wx - 1.5, wy - 1.5, 3, 3);
+        const len = 3 + Math.round(twinkle * 3);
+        g.fillRect(wx - len, wy, len * 2, 1);
+        g.fillRect(wx, wy - len, 1, len * 2);
       }
     }
   }
